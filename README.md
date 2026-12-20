@@ -10,6 +10,15 @@ Local-first, no telemetry, no account.
 
 ![Topology tree](docs/img/arborescence.png)
 
+## Download
+
+Always the latest version:
+
+- [Linux x86_64 (AppImage)](https://github.com/raantss18/netconfig/releases/latest/download/netconfig-x86_64.AppImage)
+- [Android arm64 (APK)](https://github.com/raantss18/netconfig/releases/latest/download/netconfig-arm64-v8a.apk)
+
+Make the AppImage executable (`chmod +x`) and run it. Checksums: [SHA256SUMS.txt](https://github.com/raantss18/netconfig/releases/latest/download/SHA256SUMS.txt).
+
 ## Features
 
 - **Discovery and recognition** — ping sweep, ARP, vendor lookup, then automatic identification of
@@ -23,7 +32,7 @@ Local-first, no telemetry, no account.
 
 ## Status
 
-Version 0.1. The app, the Linux bundle and the test suite work; the device connectors are written
+The app, the Linux bundle and the test suite work; the device connectors are written
 from vendor documentation and **have not yet been validated on real hardware**. Usage is recorded
 while the app is open. See [docs/TODO.md](docs/TODO.md) and [SECURITY.md](SECURITY.md).
 
@@ -34,6 +43,7 @@ flutter pub get
 flutter build linux --release -t lib/main_production.dart   # Linux bundle
 tool/build_appimage.sh                                      # AppImage (needs appimagetool)
 tool/build_apk.sh                                           # Android APK
+tool/release.sh && tool/publish.sh                          # release (docs/RELEASING.md)
 dart run tool/probe.dart                                    # check the network layer from a terminal
 ```
 

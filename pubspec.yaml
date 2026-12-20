@@ -1,6 +1,6 @@
 name: netconfig
 description: Gestion locale du reseau - arborescence, sous-reseaux, quotas, debits et couts.
-version: 0.1.0+1
+version: 0.1.0+10
 publish_to: none
 
 environment:

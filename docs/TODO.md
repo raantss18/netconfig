@@ -69,12 +69,14 @@ Légende : `[x]` fait · `[ ]` à faire · **(M)** nécessite du matériel pour 
 - [ ] Chiffrer les identifiants des connecteurs (trousseau système / Android Keystore) au lieu d'un fichier 0600
 - [ ] Épinglage du certificat TLS à la première connexion (comme pour les clés SSH) à la place de « accepter l'auto-signé »
 - [ ] Verrouillage de l'application (code / biométrie) avant toute action d'écriture
-- [ ] Signature de l'APK avec une clé de publication, sommes de contrôle des paquets
+- [x] Signature de l'APK avec une clé de publication, sommes de contrôle des paquets
 - [ ] Audit des dépendances à chaque version
 
 ## Diffusion
 
 - [ ] Traductions anglais et malgache de l'interface
-- [ ] AppImage et APK publiés dans les Releases GitHub, Flatpak, `install.sh`
+- [x] AppImage et APK publiés dans les Releases GitHub, liens « dernière version » sur le site
+- [ ] Flatpak, `install.sh`, APK armeabi-v7a pour les anciens téléphones
+- [ ] Vérification de mise à jour dans l'application (`release.json` signé, comme les autres projets)
 - [ ] Icône d'application (Linux + Android) à partir de `docs/logo.svg`
 - [ ] Intégration continue : analyse, tests, builds

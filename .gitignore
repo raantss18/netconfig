@@ -116,3 +116,7 @@ lib/l10n/gen/
 
 # Packaged builds
 dist/
+
+# Signing keys and prepared releases: never in Git
+release-keys/
+release-out/

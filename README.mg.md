@@ -11,6 +11,15 @@ Mijanona ao amin'ny fitaovanao avokoa ny angona : tsy misy fanaraha-maso, tsy mi
 
 ![Rantsan-kazo](docs/img/arborescence.png)
 
+## Fampidinana
+
+Ny dika farany foana :
+
+- [Linux x86_64 (AppImage)](https://github.com/raantss18/netconfig/releases/latest/download/netconfig-x86_64.AppImage)
+- [Android arm64 (APK)](https://github.com/raantss18/netconfig/releases/latest/download/netconfig-arm64-v8a.apk)
+
+Ataovy azo alefa ny AppImage (`chmod +x`) dia sokafy. Fanamarinana : [SHA256SUMS.txt](https://github.com/raantss18/netconfig/releases/latest/download/SHA256SUMS.txt).
+
 ## Ny azony atao
 
 - **Fitadiavana sy famantarana** — mitady ireo fitaovana mandeha, avy eo mamantatra ho azy ny
@@ -25,7 +34,7 @@ Mijanona ao amin'ny fitaovanao avokoa ny angona : tsy misy fanaraha-maso, tsy mi
 
 ## Toe-javatra
 
-Dika 0.1. Mandeha ny application, ny fonosana Linux ary ny fitsapana ; ireo mpampifandray kosa dia
+Mandeha ny application, ny fonosana Linux ary ny fitsapana ; ireo mpampifandray kosa dia
 **mbola tsy voatsapa tamin'ny tena fitaovana**. Voarakitra ny fandaniana raha mbola misokatra ny
 application. Jereo ny [docs/TODO.md](docs/TODO.md) sy [SECURITY.md](SECURITY.md).
 

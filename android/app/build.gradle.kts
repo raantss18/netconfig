@@ -60,7 +60,7 @@ android {
         create("production") {
             dimension = "default"
             applicationIdSuffix = ""
-            manifestPlaceholders["appName"] = "Netconfig"
+            manifestPlaceholders["appName"] = "netconfig"
         }
         create("staging") {
             dimension = "default"

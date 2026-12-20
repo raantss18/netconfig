@@ -44,6 +44,7 @@
   }
   .btn.primary { background: var(--accent); color: var(--accent-ink); }
   .btn.ghost { color: var(--accent); }
+  .dl { color: var(--muted); font-size: .92rem; margin: 6px 0 0; max-width: 36em; }
   .shot { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--surface); box-shadow: 0 18px 50px -28px rgba(0,0,0,.45); }
   .shot img { display: block; width: 100%; height: auto; }
   section { padding: 44px 0; }
@@ -85,8 +86,9 @@
       <div>
         <h1>Votre réseau, <em>en arborescence</em>.</h1>
         <p class="lead">netconfig découvre vos appareils, reconnaît routeurs et antennes, et vous laisse fixer quotas, débits et priorités par sous-réseau — puis répartit le coût de la connexion. Sur Linux et Android, sans compte ni télémétrie.</p>
-        <a class="btn primary" href="https://github.com/raantss18/netconfig#build">Compiler l'application</a>
-        <a class="btn ghost" href="https://github.com/raantss18/netconfig/blob/main/docs/TODO.md">Feuille de route</a>
+        <a class="btn primary" href="https://github.com/raantss18/netconfig/releases/latest/download/netconfig-x86_64.AppImage">Télécharger pour Linux (AppImage)</a>
+        <a class="btn primary" href="https://github.com/raantss18/netconfig/releases/latest/download/netconfig-arm64-v8a.apk">Télécharger pour Android (APK)</a>
+        <p class="dl">Toujours la dernière version. Linux x86_64 : rendez le fichier exécutable puis lancez-le. Android arm64 : autorisez l'installation depuis votre navigateur. <a href="https://github.com/raantss18/netconfig/releases/latest/download/SHA256SUMS.txt">Sommes de contrôle</a> · <a href="https://github.com/raantss18/netconfig/releases">Notes de version</a></p>
       </div>
       <div class="shot"><img src="img/arborescence.png" alt="Arborescence du réseau : Internet, routeur principal, sous-réseaux Bureau, Famille et Invités, antennes et appareils" width="1280" height="800"></div>
     </div>
@@ -114,7 +116,7 @@
     <section id="equipements">
       <h2>Équipements pris en charge</h2>
       <p class="sub">La reconnaissance est automatique ; les actions possibles dépendent de ce que chaque équipement expose.</p>
-      <p class="note"><strong>Version 0.1 :</strong> les connecteurs sont écrits d'après la documentation des constructeurs et n'ont pas encore été validés sur du matériel réel. La consommation est relevée tant que l'application est ouverte.</p>
+      <p class="note"><strong>À savoir :</strong> les connecteurs sont écrits d'après la documentation des constructeurs et n'ont pas encore été validés sur du matériel réel. La consommation est relevée tant que l'application est ouverte.</p>
       <div class="scroll">
         <table>
           <thead><tr><th>Équipement</th><th>Lecture</th><th>Limites et priorités</th></tr></thead>

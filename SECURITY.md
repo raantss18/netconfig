@@ -33,7 +33,6 @@ commandes en root. Voici ce qui est fait, et ce qui ne l'est pas encore.
 - « Accepter un certificat auto-signé » désactive la vérification d'identité pour cet équipement :
   à réserver à un réseau de confiance.
 - Le connecteur SSH s'authentifie par mot de passe et attend un compte root (OpenWrt).
-- L'APK n'est pas encore signé avec une clé de publication.
 - Ne scannez que des réseaux que vous administrez.
 
 ## Signaler une faille

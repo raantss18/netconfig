@@ -10,6 +10,15 @@ Internet par sous-réseau. Tout reste sur votre appareil : ni télémétrie, ni 
 
 ![Arborescence](docs/img/arborescence.png)
 
+## Téléchargement
+
+Toujours la dernière version :
+
+- [Linux x86_64 (AppImage)](https://github.com/raantss18/netconfig/releases/latest/download/netconfig-x86_64.AppImage)
+- [Android arm64 (APK)](https://github.com/raantss18/netconfig/releases/latest/download/netconfig-arm64-v8a.apk)
+
+Rendez l'AppImage exécutable (`chmod +x`) puis lancez-la. Sommes de contrôle : [SHA256SUMS.txt](https://github.com/raantss18/netconfig/releases/latest/download/SHA256SUMS.txt).
+
 ## Fonctions
 
 - **Découverte et reconnaissance** — balayage ping, ARP, constructeur, puis identification automatique
@@ -24,7 +33,7 @@ Internet par sous-réseau. Tout reste sur votre appareil : ni télémétrie, ni 
 
 ## État
 
-Version 0.1. L'application, le paquet Linux et les tests fonctionnent ; les connecteurs sont écrits
+L'application, le paquet Linux et les tests fonctionnent ; les connecteurs sont écrits
 d'après la documentation des constructeurs et **n'ont pas encore été validés sur du matériel réel**.
 La consommation est relevée tant que l'application est ouverte.
 Voir [docs/TODO.md](docs/TODO.md) et [SECURITY.md](SECURITY.md).
