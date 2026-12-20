@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="netconfig">
+  <rect width="128" height="128" rx="28" fill="#0E7C7B"/>
+  <g stroke="#fff" stroke-width="6" stroke-linecap="round" fill="none">
+    <path d="M64 36v24M64 60H34v20M64 60h30v20M64 60v20"/>
+  </g>
+  <g fill="#fff">
+    <circle cx="64" cy="30" r="11"/>
+    <rect x="23" y="80" width="22" height="22" rx="6"/>
+    <rect x="53" y="80" width="22" height="22" rx="6"/>
+    <rect x="83" y="80" width="22" height="22" rx="6"/>
+  </g>
+</svg>

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=netconfig
+Comment=Gestion locale du réseau : arborescence, sous-réseaux, quotas et débits
+Exec=netconfig
+Icon=netconfig
+Categories=Network;System;
+Terminal=false

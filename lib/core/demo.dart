@@ -1,0 +1,147 @@
+import 'dart:math';
+
+import 'package:netconfig/core/models.dart';
+import 'package:netconfig/core/store.dart';
+
+/// A fictitious network to explore the interface. Never saved to disk.
+NetData demoData() {
+  final d = NetData();
+  final now = DateTime.now();
+  Device dev(
+    String id,
+    String ip,
+    String name,
+    DeviceKind kind, {
+    String vendor = '',
+    String? parent,
+    bool online = true,
+    List<int> ports = const [],
+    Map<String, String>? extra,
+  }) => Device(
+    id: id,
+    ip: ip,
+    name: name,
+    kind: kind,
+    vendor: vendor,
+    parentId: parent,
+    online: online,
+    lastSeen: now,
+    latencyMs: online ? 1.0 + id.hashCode % 9 : null,
+    ports: [...ports],
+    mac: '02:00:00:00:${id.hashCode % 90 + 10}:${ip.hashCode % 90 + 10}',
+    extra: extra,
+  );
+
+  d
+    ..subnets = [
+      Subnet(
+        id: 'bureau',
+        name: 'Bureau',
+        cidr: '192.168.10.0/24',
+        quotaGb: 120,
+        downKbps: 20000,
+        upKbps: 5000,
+        priority: 2,
+      ),
+      Subnet(
+        id: 'famille',
+        name: 'Famille',
+        cidr: '192.168.20.0/24',
+        quotaGb: 80,
+        downKbps: 10000,
+        upKbps: 2000,
+        quotaAction: QuotaAction.throttle,
+      ),
+      Subnet(
+        id: 'invites',
+        name: 'Invités',
+        cidr: '192.168.30.0/24',
+        quotaGb: 20,
+        downKbps: 3000,
+        upKbps: 1000,
+        priority: 7,
+        quotaAction: QuotaAction.throttle,
+      ),
+    ]
+    ..devices = [
+      dev(
+        'gw',
+        '192.168.10.1',
+        'Routeur principal',
+        DeviceKind.router,
+        vendor: 'MikroTik',
+        ports: [22, 80, 8291],
+        extra: {'Système': 'MikroTik RouterOS'},
+      ),
+      dev('sw', '192.168.10.2', 'Switch bureau', DeviceKind.switchDev),
+      dev(
+        'pc1',
+        '192.168.10.21',
+        'Poste comptabilité',
+        DeviceKind.computer,
+        parent: 'sw',
+      ),
+      dev(
+        'srv',
+        '192.168.10.10',
+        'Serveur de fichiers',
+        DeviceKind.server,
+        parent: 'sw',
+        ports: [22, 445],
+      ),
+      dev('imp', '192.168.10.40', 'Imprimante', DeviceKind.iot, online: false),
+      dev(
+        'ant1',
+        '192.168.20.2',
+        'Antenne émettrice',
+        DeviceKind.antenna,
+        vendor: 'TP-Link',
+        extra: {'Système': 'TP-Link Pharos', 'Signal': '-58 dBm'},
+      ),
+      dev(
+        'ant2',
+        '192.168.20.3',
+        'Antenne réceptrice',
+        DeviceKind.antenna,
+        vendor: 'TP-Link',
+        parent: 'ant1',
+        extra: {'Système': 'TP-Link Pharos', 'Signal': '-61 dBm'},
+      ),
+      dev(
+        'ap2',
+        '192.168.20.4',
+        'Wi-Fi maison',
+        DeviceKind.accessPoint,
+        vendor: 'TP-Link',
+        parent: 'ant2',
+      ),
+      dev(
+        'tel1',
+        '192.168.20.31',
+        'Téléphone Miora',
+        DeviceKind.phone,
+        parent: 'ap2',
+      ),
+      dev('tv', '192.168.20.35', 'Télévision', DeviceKind.iot, parent: 'ap2'),
+      dev(
+        'ap3',
+        '192.168.30.2',
+        'Wi-Fi invités',
+        DeviceKind.accessPoint,
+        vendor: 'TP-Link',
+      ),
+      dev('tel2', '192.168.30.50', 'Invité', DeviceKind.phone, parent: 'ap3'),
+    ]
+    ..plan = Plan(monthlyCost: 250000, capGb: 300);
+
+  final rnd = Random(7);
+  const daily = {'bureau': 3.2, 'famille': 3.6, 'invites': 0.5};
+  for (var i = 0; i < 60; i++) {
+    final day = now.subtract(Duration(days: i));
+    daily.forEach((id, gb) {
+      final down = (gb * (0.5 + rnd.nextDouble()) * 1e9).round();
+      d.ledger.add(id, day, Traffic(down, down ~/ 6));
+    });
+  }
+  return d;
+}

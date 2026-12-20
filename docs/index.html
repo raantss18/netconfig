@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>netconfig — votre réseau, en arborescence</title>
+<meta name="description" content="Application Linux et Android pour découvrir, organiser et piloter votre réseau : sous-réseaux, quotas, débits, priorités et coûts. Locale, sans télémétrie.">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: #f5faf9; --surface: #ffffff; --ink: #10201f; --muted: #51625f;
+    --line: #d5e3e0; --accent: #0e7c7b; --accent-ink: #ffffff; --soft: #e2f1ef;
+    --warn-bg: #fff3df; --warn-ink: #6b4400;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1716; --surface: #142120; --ink: #e6f1ef; --muted: #9db1ad;
+      --line: #263937; --accent: #4fc4c1; --accent-ink: #04201f; --soft: #1a2f2d;
+      --warn-bg: #33270f; --warn-ink: #ffd590;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  a { color: var(--accent); }
+  a:focus-visible, .btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  header.top { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; }
+  .brand { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 1.15rem; text-decoration: none; color: var(--ink); }
+  .brand img { width: 36px; height: 36px; }
+  nav a { margin-left: 20px; text-decoration: none; color: var(--muted); font-size: .95rem; }
+  nav a:hover { color: var(--ink); }
+  .hero { padding: 48px 0 32px; display: grid; gap: 40px; grid-template-columns: 1fr; }
+  @media (min-width: 900px) { .hero { grid-template-columns: 5fr 6fr; align-items: center; } }
+  h1 { font-size: clamp(2.1rem, 5vw, 3.2rem); line-height: 1.1; margin: 0 0 18px; letter-spacing: -.02em; }
+  h1 em { font-style: normal; color: var(--accent); }
+  .lead { font-size: 1.15rem; color: var(--muted); margin: 0 0 26px; max-width: 34em; }
+  .btn {
+    display: inline-block; padding: 12px 22px; border-radius: 999px; text-decoration: none;
+    font-weight: 600; margin: 0 10px 10px 0; border: 1.5px solid var(--accent);
+  }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); }
+  .btn.ghost { color: var(--accent); }
+  .shot { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--surface); box-shadow: 0 18px 50px -28px rgba(0,0,0,.45); }
+  .shot img { display: block; width: 100%; height: auto; }
+  section { padding: 44px 0; }
+  h2 { font-size: 1.7rem; margin: 0 0 8px; letter-spacing: -.01em; }
+  .sub { color: var(--muted); margin: 0 0 28px; max-width: 46em; }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 22px; }
+  .card h3 { margin: 0 0 6px; font-size: 1.08rem; }
+  .card p { margin: 0; color: var(--muted); font-size: .97rem; }
+  .tag { display: inline-block; background: var(--soft); color: var(--accent); border-radius: 999px; padding: 2px 12px; font-size: .82rem; font-weight: 600; margin-bottom: 10px; }
+  table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--line); font-size: .96rem; vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  th { background: var(--soft); font-weight: 600; }
+  .scroll { overflow-x: auto; }
+  .note { background: var(--warn-bg); color: var(--warn-ink); border-radius: 14px; padding: 16px 20px; margin: 0 0 24px; }
+  .two { display: grid; gap: 20px; grid-template-columns: 1fr; }
+  @media (min-width: 800px) { .two { grid-template-columns: 1fr 1fr; } }
+  pre { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; overflow-x: auto; font-size: .9rem; }
+  ul.clean { padding-left: 20px; margin: 0; }
+  ul.clean li { margin-bottom: 8px; }
+  footer { border-top: 1px solid var(--line); padding: 28px 0 48px; color: var(--muted); font-size: .92rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="#"><img src="logo.svg" alt=""> netconfig</a>
+    <nav aria-label="Sections">
+      <a href="#fonctions">Fonctions</a>
+      <a href="#equipements">Équipements</a>
+      <a href="#securite">Sécurité</a>
+      <a href="https://github.com/raantss18/netconfig">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <div>
+        <h1>Votre réseau, <em>en arborescence</em>.</h1>
+        <p class="lead">netconfig découvre vos appareils, reconnaît routeurs et antennes, et vous laisse fixer quotas, débits et priorités par sous-réseau — puis répartit le coût de la connexion. Sur Linux et Android, sans compte ni télémétrie.</p>
+        <a class="btn primary" href="https://github.com/raantss18/netconfig#build">Compiler l'application</a>
+        <a class="btn ghost" href="https://github.com/raantss18/netconfig/blob/main/docs/TODO.md">Feuille de route</a>
+      </div>
+      <div class="shot"><img src="img/arborescence.png" alt="Arborescence du réseau : Internet, routeur principal, sous-réseaux Bureau, Famille et Invités, antennes et appareils" width="1280" height="800"></div>
+    </div>
+
+    <section id="fonctions">
+      <h2>Ce que fait netconfig</h2>
+      <p class="sub">Une seule application pour voir le réseau, le comprendre et agir dessus.</p>
+      <div class="grid">
+        <div class="card"><span class="tag">Découvrir</span><h3>Scan et reconnaissance</h3><p>Balayage du réseau, adresse MAC, constructeur, ports et bannières : chaque appareil reçoit automatiquement son type et, s'il est pilotable, le connecteur adapté.</p></div>
+        <div class="card"><span class="tag">Voir</span><h3>Arborescence claire</h3><p>Internet → routeurs → sous-réseaux → antennes et points d'accès → appareils. Recherche, état en ligne, latence, signal.</p></div>
+        <div class="card"><span class="tag">Régler</span><h3>Sous-réseaux</h3><p>Plage CIDR, VLAN, quota mensuel, débit descendant et montant, priorité de 1 à 8, bridage automatique au dépassement.</p></div>
+        <div class="card"><span class="tag">Compter</span><h3>Consommation et coûts</h3><p>Historique quotidien par sous-réseau. L'abonnement mensuel est réparti au prorata, à parts égales ou par parts fixes.</p></div>
+        <div class="card"><span class="tag">Agir</span><h3>Limiter et prioriser</h3><p>Files simples sur MikroTik, nftables + tc sur passerelle Linux ou OpenWrt. Chaque changement est affiché avant d'être appliqué.</p></div>
+        <div class="card"><span class="tag">Diagnostiquer</span><h3>Outils intégrés</h3><p>Ping, traceroute sans droits root, ports ouverts et nmap, depuis la fiche d'un appareil ou l'onglet Outils.</p></div>
+      </div>
+    </section>
+
+    <section>
+      <div class="two">
+        <div class="shot"><img src="img/sous-reseaux.png" alt="Sous-réseaux avec quotas, débits, priorités et coût par sous-réseau" width="1280" height="800" loading="lazy"></div>
+        <div class="shot"><img src="img/consommation.png" alt="Consommation par sous-réseau et historique sur 30 jours" width="1280" height="800" loading="lazy"></div>
+      </div>
+    </section>
+
+    <section id="equipements">
+      <h2>Équipements pris en charge</h2>
+      <p class="sub">La reconnaissance est automatique ; les actions possibles dépendent de ce que chaque équipement expose.</p>
+      <p class="note"><strong>Version 0.1 :</strong> les connecteurs sont écrits d'après la documentation des constructeurs et n'ont pas encore été validés sur du matériel réel. La consommation est relevée tant que l'application est ouverte.</p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Équipement</th><th>Lecture</th><th>Limites et priorités</th></tr></thead>
+          <tbody>
+            <tr><td>MikroTik RouterOS 7</td><td>Configuration, baux DHCP, consommation</td><td>Oui — files simples</td></tr>
+            <tr><td>Passerelle Linux / OpenWrt</td><td>Configuration, clients, consommation</td><td>Oui — nftables + tc</td></tr>
+            <tr><td>TP-Link Omada</td><td>Points d'accès, clients, trafic</td><td>Prévu</td></tr>
+            <tr><td>Ubiquiti airOS</td><td>Signal, CCQ, stations</td><td>—</td></tr>
+            <tr><td>TP-Link Pharos, Starlink, autres</td><td>Détection, surveillance, accès à l'interface web</td><td>Via la passerelle</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="securite">
+      <h2>Pensé pour ne pas devenir une faille</h2>
+      <p class="sub">Un outil qui détient les accès de vos routeurs doit être prudent par construction.</p>
+      <div class="grid">
+        <div class="card"><h3>Local d'abord</h3><p>Aucun serveur, aucun compte, aucune télémétrie. L'application ne parle qu'à votre réseau.</p></div>
+        <div class="card"><h3>Pas d'injection</h3><p>Aucune commande n'est construite à partir de noms saisis ou reçus du réseau ; les entrées sont validées et testées.</p></div>
+        <div class="card"><h3>Aperçu avant d'agir</h3><p>Le script ou les règles sont montrés en entier, puis confirmés. Les droits administrateur sont demandés au moment voulu.</p></div>
+        <div class="card"><h3>Connexions vérifiées</h3><p>Clé SSH épinglée à la première connexion, TLS vérifié par défaut, avertissement en cas de HTTP en clair.</p></div>
+      </div>
+      <p style="margin-top:20px">Limites connues et signalement d'une faille : <a href="https://github.com/raantss18/netconfig/blob/main/SECURITY.md">SECURITY.md</a>.</p>
+    </section>
+
+    <section>
+      <h2>À venir</h2>
+      <ul class="clean">
+        <li>Vue carte géographique : basculer de l'arborescence à une carte des appareils et des liaisons.</li>
+        <li>Test de débit et de connexion entre un appareil et Internet.</li>
+        <li>Message affiché sur un appareil, un groupe ou un sous-réseau.</li>
+        <li>Agent sur la passerelle pour mesurer et appliquer les quotas en continu.</li>
+      </ul>
+      <p><a href="https://github.com/raantss18/netconfig/blob/main/docs/TODO.md">Voir toute la todolist</a></p>
+    </section>
+  </main>
+
+  <footer>
+    netconfig · licence MIT · <a href="https://github.com/raantss18/netconfig">code source</a>
+  </footer>
+</div>
+</body>
+</html>

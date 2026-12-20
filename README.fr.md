@@ -1,0 +1,47 @@
+<p align="center"><img src="docs/logo.svg" width="96" alt="netconfig"></p>
+
+# netconfig
+
+[English](README.md) · **Français** · [Malagasy](README.mg.md)
+
+Gestion locale du réseau pour Linux et Android : découverte des appareils, arborescence,
+sous-réseaux avec quotas, limites de débit et priorités, et répartition du coût de l'abonnement
+Internet par sous-réseau. Tout reste sur votre appareil : ni télémétrie, ni compte.
+
+![Arborescence](docs/img/arborescence.png)
+
+## Fonctions
+
+- **Découverte et reconnaissance** — balayage ping, ARP, constructeur, puis identification automatique
+  des routeurs, antennes et points d'accès (MikroTik, Ubiquiti, TP-Link Pharos/Omada, OpenWrt, Starlink…).
+- **Arborescence** — Internet → routeurs → sous-réseaux → antennes / AP → appareils.
+- **Sous-réseaux** — CIDR, VLAN, quota mensuel, débits ↓/↑, priorité, action au dépassement.
+- **Consommation et coûts** — historique quotidien par sous-réseau ; abonnement mensuel fixe réparti
+  au prorata, à parts égales ou par parts fixes.
+- **Connecteurs** — MikroTik RouterOS 7 (REST), passerelle Linux / OpenWrt (nftables + tc, en local ou
+  par SSH), TP-Link Omada et Ubiquiti airOS (lecture), interface web pour le reste.
+- **Outils** — ping, traceroute sans root, ports, nmap.
+
+## État
+
+Version 0.1. L'application, le paquet Linux et les tests fonctionnent ; les connecteurs sont écrits
+d'après la documentation des constructeurs et **n'ont pas encore été validés sur du matériel réel**.
+La consommation est relevée tant que l'application est ouverte.
+Voir [docs/TODO.md](docs/TODO.md) et [SECURITY.md](SECURITY.md).
+
+## Compilation
+
+```bash
+flutter pub get
+flutter build linux --release -t lib/main_production.dart   # paquet Linux
+tool/build_appimage.sh                                      # AppImage (appimagetool requis)
+tool/build_apk.sh                                           # APK Android
+dart run tool/probe.dart                                    # vérifier la couche réseau au terminal
+```
+
+Outils nécessaires sous Linux : `ping` et `ip` (obligatoires), `nmap` (facultatif), `pkexec`, `tc`
+et `nft` (seulement pour limiter le trafic sur cette machine).
+
+## Licence
+
+MIT — voir [LICENSE](LICENSE).

@@ -1,0 +1,422 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:bloc/bloc.dart';
+import 'package:netconfig/core/accounting.dart';
+import 'package:netconfig/core/cidr.dart';
+import 'package:netconfig/core/demo.dart';
+import 'package:netconfig/core/drivers.dart';
+import 'package:netconfig/core/models.dart';
+import 'package:netconfig/core/store.dart';
+import 'package:netconfig/net/fingerprint.dart';
+import 'package:netconfig/net/net_tools.dart';
+
+class NetState {
+  const NetState({
+    required this.data,
+    this.rev = 0,
+    this.busy,
+    this.progress,
+    this.ready = false,
+    this.demo = false,
+    this.localNets = const [],
+    this.gateway,
+    this.status = const {},
+    this.alert,
+  });
+
+  final NetData data;
+
+  /// Bumped on every change; the data itself is mutated in place.
+  final int rev;
+
+  /// Description of the long task in progress, if any.
+  final String? busy;
+  final double? progress;
+  final bool ready;
+  final bool demo;
+  final List<LocalNet> localNets;
+  final String? gateway;
+
+  /// Connector id → last polling error (absent when healthy).
+  final Map<String, String> status;
+  final String? alert;
+
+  Period get period => Period.current(DateTime.now(), data.plan.billingDay);
+
+  Map<String, Traffic> get usage =>
+      data.ledger.between(period.start, period.end);
+
+  Subnet? subnetOf(String ip) =>
+      data.subnets.where((s) => s.range?.contains(ip) ?? false).firstOrNull;
+}
+
+String newId() {
+  final r = Random.secure();
+  return List.generate(8, (_) => r.nextInt(16).toRadixString(16)).join();
+}
+
+class NetCubit extends Cubit<NetState> {
+  NetCubit(this._store) : super(NetState(data: NetData()));
+
+  final Store? _store;
+  Timer? _timer;
+  bool _polling = false;
+
+  NetData get _d => state.data;
+
+  void _emit({
+    String? busy,
+    double? progress,
+    bool keepBusy = false,
+    String? alert,
+    Map<String, String>? status,
+    bool? demo,
+    NetData? data,
+  }) {
+    if (isClosed) return;
+    emit(
+      NetState(
+        data: data ?? state.data,
+        rev: state.rev + 1,
+        busy: keepBusy ? state.busy : busy,
+        progress: keepBusy ? state.progress : progress,
+        ready: true,
+        demo: demo ?? state.demo,
+        localNets: state.localNets,
+        gateway: state.gateway,
+        status: status ?? state.status,
+        alert: alert,
+      ),
+    );
+  }
+
+  Future<void> _save() async {
+    if (state.demo) return;
+    await _store?.save(_d);
+  }
+
+  Future<void> init() async {
+    final data = await _store?.load() ?? NetData();
+    final nets = await localNetworks();
+    final gw = await defaultGateway();
+    emit(
+      NetState(data: data, ready: true, localNets: nets, gateway: gw, rev: 1),
+    );
+    _timer = Timer.periodic(const Duration(minutes: 2), (_) => poll());
+    unawaited(poll());
+  }
+
+  @override
+  Future<void> close() {
+    _timer?.cancel();
+    return super.close();
+  }
+
+  // ------------------------------------------------------------- demo ----
+
+  void enterDemo() => _emit(data: demoData(), demo: true);
+
+  Future<void> leaveDemo() async {
+    final data = await _store?.load() ?? NetData();
+    _emit(data: data, demo: false);
+  }
+
+  // -------------------------------------------------------- discovery ----
+
+  /// Scans [cidr], merges the hosts found and recognises new devices.
+  Future<void> scan(Cidr cidr) async {
+    if (state.busy != null || state.demo) return;
+    _emit(busy: 'Recherche des appareils sur $cidr…', progress: 0);
+    try {
+      final found = await discover(
+        cidr,
+        onProgress: (done, total) {
+          if (done % 8 == 0 || done == total) {
+            _emit(
+              busy: 'Recherche des appareils sur $cidr…',
+              progress: done / total,
+            );
+          }
+        },
+      );
+      final now = DateTime.now();
+      for (final d in _d.devices) {
+        if (cidr.contains(d.ip)) d.online = false;
+      }
+      final toIdentify = <Device>[];
+      for (final h in found) {
+        var d = _d.devices
+            .where((d) => h.mac.isNotEmpty ? d.mac == h.mac : d.ip == h.ip)
+            .firstOrNull;
+        d ??= _d.devices
+            .where((d) => d.ip == h.ip && d.mac.isEmpty)
+            .firstOrNull;
+        if (d == null) {
+          d = Device(id: newId(), ip: h.ip);
+          _d.devices.add(d);
+          toIdentify.add(d);
+        } else if (d.kind == DeviceKind.unknown && d.autoKind) {
+          toIdentify.add(d);
+        }
+        d
+          ..ip = h.ip
+          ..online = true
+          ..lastSeen = now
+          ..latencyMs = h.latencyMs;
+        if (h.mac.isNotEmpty) d.mac = h.mac;
+        if (h.hostname.isNotEmpty) d.hostname = h.hostname;
+        if (h.vendor.isNotEmpty) d.vendor = h.vendor;
+      }
+      if (!_d.subnets.any((s) => s.range?.overlaps(cidr) ?? false)) {
+        _d.subnets.add(
+          Subnet(id: newId(), name: 'Réseau $cidr', cidr: cidr.toString()),
+        );
+      }
+      var done = 0;
+      var next = 0;
+      Future<void> worker() async {
+        while (next < toIdentify.length) {
+          final d = toIdentify[next++];
+          await _identify(d);
+          _emit(
+            busy: 'Reconnaissance des appareils…',
+            progress: ++done / toIdentify.length,
+          );
+        }
+      }
+
+      if (toIdentify.isNotEmpty) {
+        _emit(busy: 'Reconnaissance des appareils…', progress: 0);
+        await Future.wait(List.generate(4, (_) => worker()));
+      }
+      await _save();
+      _emit(alert: '${found.length} appareil(s) actif(s) sur $cidr');
+    } on Object catch (e) {
+      _emit(alert: 'Échec du scan : $e');
+    }
+  }
+
+  Future<void> _identify(Device d) async {
+    final ports = await scanPorts(d.ip);
+    d.ports = [for (final p in ports) p.port];
+    final ev = await probe(
+      d.ip,
+      ports: d.ports,
+      vendor: d.vendor,
+      isGateway: d.ip == state.gateway,
+    );
+    final fp = classify(ev);
+    if (d.autoKind) d.kind = fp.kind;
+    d.extra
+      ..remove('Système')
+      ..remove('Page web')
+      ..remove('SSH')
+      ..remove(suggestedKey);
+    if (fp.platform.isNotEmpty) {
+      d.extra['Système'] = fp.certain
+          ? fp.platform
+          : '${fp.platform} (supposé)';
+    }
+    if (ev.httpTitle.isNotEmpty) d.extra['Page web'] = _clean(ev.httpTitle);
+    if (ev.sshBanner.isNotEmpty) d.extra['SSH'] = _clean(ev.sshBanner);
+    if (fp.connector != null) d.extra[suggestedKey] = fp.connector!.name;
+  }
+
+  /// Key of the connector type suggested by recognition, in [Device.extra].
+  static const suggestedKey = '_connecteur';
+
+  /// Banners come from untrusted devices: keep short printable text only.
+  static String _clean(String s) {
+    final t = s.replaceAll(RegExp(r'[^\x20-\x7E -ɏ]'), ' ').trim();
+    return t.length > 80 ? '${t.substring(0, 80)}…' : t;
+  }
+
+  Future<void> identify(Device d) async {
+    if (state.busy != null || state.demo) return;
+    _emit(busy: 'Analyse de ${d.label}…');
+    await _identify(d);
+    await _save();
+    _emit();
+  }
+
+  // ------------------------------------------------------------- CRUD ----
+
+  Future<void> saveDevice(Device d) async {
+    if (!_d.devices.contains(d)) _d.devices.add(d);
+    await _save();
+    _emit(keepBusy: true);
+  }
+
+  Future<void> deleteDevice(Device d) async {
+    _d.devices.remove(d);
+    for (final o in _d.devices) {
+      if (o.parentId == d.id) o.parentId = null;
+    }
+    await _save();
+    _emit(keepBusy: true);
+  }
+
+  Future<void> saveSubnet(Subnet s) async {
+    if (!_d.subnets.contains(s)) _d.subnets.add(s);
+    await _save();
+    _emit(keepBusy: true);
+  }
+
+  Future<void> deleteSubnet(Subnet s) async {
+    _d.subnets.remove(s);
+    await _save();
+    _emit(keepBusy: true);
+  }
+
+  Future<void> saveConnector(Connector c) async {
+    if (!_d.connectors.contains(c)) _d.connectors.add(c);
+    await _save();
+    _emit(keepBusy: true);
+    unawaited(poll());
+  }
+
+  Future<void> deleteConnector(Connector c) async {
+    _d.connectors.remove(c);
+    for (final d in _d.devices) {
+      if (d.connectorId == c.id) d.connectorId = null;
+    }
+    await _save();
+    _emit(keepBusy: true);
+  }
+
+  Future<void> savePlan() async {
+    await _save();
+    _emit(keepBusy: true);
+  }
+
+  // ------------------------------------------------------- connectors ----
+
+  Set<String> _overQuota() {
+    final usage = state.usage;
+    return {
+      for (final s in _d.subnets)
+        if (overQuota(s, usage[s.id] ?? const Traffic()) &&
+            s.quotaAction == QuotaAction.throttle)
+          s.id,
+    };
+  }
+
+  ShapeRequest _request() => ShapeRequest(
+    subnets: _d.subnets,
+    overQuota: _overQuota(),
+    throttleKbps: _d.plan.throttleKbps,
+  );
+
+  Future<Map<String, String>> test(Connector c) async {
+    final info = await Driver.of(c).info();
+    await _save(); // The SSH host key may have just been pinned.
+    return info;
+  }
+
+  Future<String> configOf(Connector c) => Driver.of(c).configDump();
+
+  String previewLimits(Connector c) => Driver.of(c).preview(_request());
+
+  Future<void> applyLimits(Connector c) async {
+    final r = _request();
+    await Driver.of(c).apply(r);
+    if (c.type == ConnectorType.mikrotik) {
+      c.applied = [for (final s in r.subnets) s.id];
+    }
+    _d.enforced = r.overQuota;
+    await _save();
+    _emit(keepBusy: true, alert: 'Limites appliquées sur ${c.name}');
+  }
+
+  Future<void> removeLimits(Connector c) async {
+    await Driver.of(c).remove(_request());
+    c.applied = [];
+    await _save();
+    _emit(keepBusy: true, alert: 'Limites retirées de ${c.name}');
+  }
+
+  /// Merges the clients known by [c] (DHCP leases, stations) into the tree.
+  Future<int> importClients(Connector c) async {
+    final clients = await Driver.of(c).clients();
+    final host = _d.devices.where((d) => d.ip == c.host).firstOrNull;
+    final hangsUnder = c.type == ConnectorType.airos && host != null
+        ? host.id
+        : null;
+    var added = 0;
+    for (final cl in clients) {
+      if (Cidr.ipToInt(cl.ip) == null) continue;
+      var d = _d.devices
+          .where((d) => cl.mac.isNotEmpty ? d.mac == cl.mac : d.ip == cl.ip)
+          .firstOrNull;
+      d ??= _d.devices.where((d) => d.ip == cl.ip).firstOrNull;
+      if (d == null) {
+        d = Device(id: newId(), ip: cl.ip);
+        _d.devices.add(d);
+        added++;
+      }
+      if (cl.mac.isNotEmpty) d.mac = cl.mac;
+      if (cl.hostname.isNotEmpty) d.hostname = NetCubit._clean(cl.hostname);
+      cl.extra?.forEach((k, v) => d!.extra[k] = NetCubit._clean(v));
+      if (hangsUnder != null && d.id != hangsUnder) d.parentId ??= hangsUnder;
+    }
+    await _save();
+    _emit(keepBusy: true);
+    return added;
+  }
+
+  /// Reads the counters of every connector into the usage history and
+  /// re-applies limits when a subnet crosses (or leaves) its quota.
+  Future<void> poll() async {
+    if (_polling || state.demo || !state.ready) return;
+    _polling = true;
+    try {
+      final status = <String, String>{};
+      var changed = false;
+      for (final c in List.of(_d.connectors)) {
+        if (c.type == ConnectorType.web || c.type == ConnectorType.airos) {
+          continue;
+        }
+        try {
+          final readings = await Driver.of(c).counters(_d.subnets);
+          if (readings.isNotEmpty) {
+            _d.ledger.record(readings, DateTime.now());
+            changed = true;
+          }
+        } on Object catch (e) {
+          status[c.id] = '$e';
+        }
+      }
+      final over = _overQuota();
+      String? alert;
+      if (over.length != _d.enforced.length || !over.containsAll(_d.enforced)) {
+        for (final c in _d.connectors) {
+          if (!c.type.canShape || c.applied.isEmpty) continue;
+          if (c.type == ConnectorType.linuxLocal) {
+            alert =
+                'Un quota a changé d’état : réappliquez les limites '
+                '(autorisation administrateur requise).';
+            continue;
+          }
+          try {
+            await Driver.of(c).apply(_request());
+            _d.enforced = over;
+            alert = 'Quotas : limites mises à jour sur ${c.name}';
+          } on Object catch (e) {
+            status[c.id] = '$e';
+          }
+        }
+        if (!_d.connectors.any(
+          (c) => c.type.canShape && c.applied.isNotEmpty,
+        )) {
+          _d.enforced = over;
+        }
+        changed = true;
+      }
+      if (changed) await _save();
+      _emit(keepBusy: true, status: status, alert: alert);
+    } finally {
+      _polling = false;
+    }
+  }
+}
