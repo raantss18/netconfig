@@ -1,14 +1,17 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:netconfig/app/net_cubit.dart';
+import 'package:netconfig/core/geo.dart';
 import 'package:netconfig/core/groups.dart';
 import 'package:netconfig/core/models.dart';
 import 'package:netconfig/net/net_tools.dart';
 import 'package:netconfig/ui/common.dart';
 import 'package:netconfig/ui/connectors_page.dart';
 import 'package:netconfig/ui/groups_ui.dart';
+import 'package:netconfig/ui/map_view.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Opens the device's own web interface in the browser.
@@ -233,6 +236,8 @@ class _DeviceSheetState extends State<DeviceSheet> {
                     ],
                   ),
                 ),
+              const SizedBox(height: 14),
+              _position(context, cubit),
               const Divider(height: 28),
               TextField(
                 controller: _name,
@@ -343,6 +348,107 @@ class _DeviceSheetState extends State<DeviceSheet> {
         );
       },
     );
+  }
+}
+
+extension on _DeviceSheetState {
+  /// « Position » section: where the device stands, and how it is known.
+  Widget _position(BuildContext context, NetCubit cubit) {
+    final t = Theme.of(context);
+    final p = d.position;
+    final muted = t.textTheme.bodySmall?.copyWith(
+      color: t.colorScheme.onSurfaceVariant,
+    );
+    final coords = p == null
+        ? ''
+        : '${p.at.lat.toStringAsFixed(6)}, ${p.at.lon.toStringAsFixed(6)}';
+    final rows = <(String, String)>[
+      if (p != null) ...[
+        (
+          'Source',
+          p.sketch
+              ? '${p.source.label} sur le fond schématique'
+              : p.source.label,
+        ),
+        ('Coordonnées', coords),
+        if (p.altM != null) ('Altitude', '${p.altM!.toStringAsFixed(0)} m'),
+        (
+          'Précision',
+          p.sketch
+              ? 'approximative (fond schématique)'
+              : p.accuracyM == null
+              ? 'non indiquée'
+              : '± ${formatDistance(p.accuracyM!)}',
+        ),
+        if (p.updated != null) ('Date', _date(p.updated!)),
+      ],
+    ];
+    return Column(
+      key: const ValueKey('sheet-position'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Position', style: t.textTheme.titleSmall),
+        const SizedBox(height: 6),
+        if (p == null)
+          Text('Non placé sur la carte.', style: muted)
+        else
+          for (final (k, v) in rows)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(width: 130, child: Text(k, style: muted)),
+                  Expanded(child: SelectableText(v)),
+                ],
+              ),
+            ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            ActionChip(
+              avatar: const Icon(Icons.edit_location_alt_outlined, size: 18),
+              label: const Text('Saisir des coordonnées'),
+              onPressed: () => CoordinatesDialog.show(context, d),
+            ),
+            if (p != null) ...[
+              ActionChip(
+                avatar: const Icon(Icons.copy, size: 18),
+                label: const Text('Copier'),
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: coords));
+                  if (context.mounted) toast(context, 'Coordonnées copiées');
+                },
+              ),
+              ActionChip(
+                avatar: const Icon(Icons.location_off_outlined, size: 18),
+                label: const Text('Retirer la position'),
+                onPressed: () async {
+                  final ok = await confirm(
+                    context,
+                    title: 'Retirer la position de ${d.label} ?',
+                    message:
+                        'L’appareil ne sera plus placé sur la carte (il peut '
+                        'y rester en position estimée).',
+                    action: 'Retirer',
+                  );
+                  if (ok) await cubit.clearPosition(d);
+                },
+              ),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+
+  static String _date(DateTime t) {
+    String two(int v) => v.toString().padLeft(2, '0');
+    final l = t.toLocal();
+    return '${two(l.day)}/${two(l.month)}/${l.year} ${two(l.hour)}:'
+        '${two(l.minute)}';
   }
 }
 

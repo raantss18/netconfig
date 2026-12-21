@@ -1,4 +1,5 @@
 import 'package:netconfig/core/cidr.dart';
+import 'package:netconfig/core/geo.dart';
 import 'package:netconfig/core/groups.dart';
 import 'package:netconfig/core/text.dart';
 
@@ -41,6 +42,7 @@ class Device {
     this.notes = '',
     this.autoKind = true,
     Map<String, String>? extra,
+    this.position,
   }) : ports = ports ?? [],
        extra = extra ?? {};
 
@@ -64,6 +66,7 @@ class Device {
     notes: j['notes'] as String? ?? '',
     autoKind: j['autoKind'] as bool? ?? true,
     extra: (j['extra'] as Map?)?.cast<String, String>(),
+    position: GeoPos.tryFromJson(j['pos']),
   );
 
   final String id;
@@ -91,6 +94,10 @@ class Device {
   /// Free-form details reported by connectors (model, firmware, signal…).
   Map<String, String> extra;
 
+  /// Where the device stands, when placed or typed by the user (key 'pos').
+  /// Estimated positions are never stored here.
+  GeoPos? position;
+
   String get label => name.isNotEmpty
       ? name
       : hostname.isNotEmpty
@@ -112,6 +119,117 @@ class Device {
     'notes': notes,
     'autoKind': autoKind,
     'extra': extra,
+    if (position != null) 'pos': position!.toJson(),
+  };
+}
+
+/// Where a position comes from. [estimated] is only ever computed for the
+/// map (placement.dart): it is never stored.
+enum PositionSource {
+  manual('Saisie'),
+  gps('GPS'),
+  ipCity('Ville (adresse IP)'),
+  estimated('Estimée');
+
+  const PositionSource(this.label);
+  final String label;
+}
+
+/// A stored position of a device. Only valid values can be built:
+/// coordinates through [LatLon], altitude finite between [minAltitudeM]
+/// and [maxAltitudeM], accuracy finite and ≥ 0.
+class GeoPos {
+  const GeoPos._({
+    required this.at,
+    required this.source,
+    this.altM,
+    this.accuracyM,
+    this.sketch = false,
+    this.updated,
+  });
+
+  static GeoPos? tryCreate(
+    double lat,
+    double lon, {
+    PositionSource source = PositionSource.manual,
+    double? altM,
+    double? accuracyM,
+    bool sketch = false,
+    DateTime? updated,
+  }) {
+    final at = LatLon.tryCreate(lat, lon);
+    if (at == null) return null;
+    if (altM != null &&
+        (!altM.isFinite || altM < minAltitudeM || altM > maxAltitudeM)) {
+      return null;
+    }
+    if (accuracyM != null && (!accuracyM.isFinite || accuracyM < 0)) {
+      return null;
+    }
+    return GeoPos._(
+      at: at,
+      source: source,
+      altM: altM,
+      accuracyM: accuracyM,
+      sketch: sketch,
+      updated: updated,
+    );
+  }
+
+  /// Reads a stored position from untrusted JSON: never throws. Null when
+  /// anything is invalid, and for the source 'estimated' (never stored).
+  static GeoPos? tryFromJson(Object? raw) {
+    try {
+      if (raw is! Map) return null;
+      final lat = raw['lat'];
+      final lon = raw['lon'];
+      final alt = raw['alt'];
+      final acc = raw['acc'];
+      final src = raw['src'];
+      final sketch = raw['sketch'];
+      final t = raw['t'];
+      if (lat is! num || lon is! num) return null;
+      if (alt != null && alt is! num) return null;
+      if (acc != null && acc is! num) return null;
+      if (sketch != null && sketch is! bool) return null;
+      final source = PositionSource.values
+          .where((s) => s.name == src && s != PositionSource.estimated)
+          .firstOrNull;
+      if (source == null) return null;
+      return tryCreate(
+        lat.toDouble(),
+        lon.toDouble(),
+        source: source,
+        altM: (alt as num?)?.toDouble(),
+        accuracyM: (acc as num?)?.toDouble(),
+        sketch: sketch == true,
+        updated: t is String && t.length <= 40 ? DateTime.tryParse(t) : null,
+      );
+    } on Object {
+      return null;
+    }
+  }
+
+  final LatLon at;
+  final PositionSource source;
+  final double? altM;
+
+  /// Radius in meters; null when unknown.
+  final double? accuracyM;
+
+  /// Placed by hand on the schematic background: approximate, never used
+  /// for aiming (bearings, elevation, Fresnel).
+  final bool sketch;
+  final DateTime? updated;
+
+  Map<String, dynamic> toJson() => {
+    'lat': at.lat,
+    'lon': at.lon,
+    if (altM != null) 'alt': altM,
+    if (accuracyM != null) 'acc': accuracyM,
+    'src': source.name,
+    if (sketch) 'sketch': true,
+    if (updated != null) 't': updated!.toIso8601String(),
   };
 }
 

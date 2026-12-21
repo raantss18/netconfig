@@ -41,6 +41,13 @@ commandes en root. Voici ce qui est fait, et ce qui ne l'est pas encore.
   invisibles retirés) et limité à 40 caractères, sans doublon (majuscules ignorées) ; les notes à
   200 caractères ; 100 groupes au plus ; identifiant `[0-9a-f]{8}`. Au chargement, une entrée
   illisible est ignorée sans toucher au reste du fichier, et les membres inconnus sont retirés.
+- **Carte et positions.** La carte est dessinée hors ligne (fond schématique) : aucune tuile, aucun
+  service de cartographie, aucun lien vers une carte externe. Les coordonnées saisies sont lues par
+  une grammaire fermée (64 caractères au plus, latitude ≤ 90°, longitude ≤ 180°, minutes et
+  secondes < 60) ; l'altitude doit être finie, entre -500 et 9000 m ; la fréquence d'une liaison
+  entre 100 et 100 000 MHz. Une position illisible dans `state.json` est ignorée sans toucher au
+  reste. Les positions estimées ne sont jamais enregistrées, et aucun azimut n'est calculé à partir
+  d'un placement à la main sur le fond schématique.
 
 ## Limites connues
 

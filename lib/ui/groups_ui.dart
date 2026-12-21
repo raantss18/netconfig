@@ -362,7 +362,7 @@ class GroupFilterBar extends StatelessWidget {
   const GroupFilterBar({
     required this.filter,
     required this.onChanged,
-    required this.onSelect,
+    this.onSelect,
     super.key,
   });
 
@@ -370,8 +370,8 @@ class GroupFilterBar extends StatelessWidget {
   final Set<String> filter;
   final ValueChanged<Set<String>> onChanged;
 
-  /// Enters the selection mode.
-  final VoidCallback onSelect;
+  /// Enters the selection mode; null hides the button (map view).
+  final VoidCallback? onSelect;
 
   @override
   Widget build(BuildContext context) {
@@ -431,11 +431,12 @@ class GroupFilterBar extends StatelessWidget {
               ),
             ),
           ),
-          IconButton(
-            tooltip: 'Sélectionner',
-            icon: const Icon(Icons.checklist),
-            onPressed: onSelect,
-          ),
+          if (onSelect != null)
+            IconButton(
+              tooltip: 'Sélectionner',
+              icon: const Icon(Icons.checklist),
+              onPressed: onSelect,
+            ),
           IconButton(
             tooltip: 'Gérer les groupes',
             icon: const Icon(Icons.edit_note),

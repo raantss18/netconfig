@@ -40,6 +40,15 @@ void main() {
         await settle();
         expect(tester.takeException(), isNull, reason: tab);
       }
+      // Through the map view and back.
+      await tester.tap(find.byTooltip('Carte'));
+      await settle();
+      expect(find.byKey(const ValueKey('marker-ant1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('link-ant1-ant2')), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: 'Carte');
+      await tester.tap(find.byTooltip('Arborescence'));
+      await settle();
+      expect(find.text('Routeur principal'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       await settle();
     });

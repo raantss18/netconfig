@@ -17,6 +17,8 @@ NetData demoData() {
     bool online = true,
     List<int> ports = const [],
     Map<String, String>? extra,
+    GeoPos? pos,
+    String notes = '',
   }) => Device(
     id: id,
     ip: ip,
@@ -30,7 +32,16 @@ NetData demoData() {
     ports: [...ports],
     mac: '02:00:00:00:${id.hashCode % 90 + 10}:${ip.hashCode % 90 + 10}',
     extra: extra,
+    position: pos,
+    notes: notes,
   );
+
+  // Typed positions near Antananarivo; ant1 → ant2 is about 3.2 km.
+  GeoPos at(double lat, double lon, {double? alt}) {
+    final p = GeoPos.tryCreate(lat, lon, altM: alt, updated: now);
+    if (p == null) throw StateError('Position de démo invalide');
+    return p;
+  }
 
   d
     ..subnets = [
@@ -72,6 +83,7 @@ NetData demoData() {
         vendor: 'MikroTik',
         ports: [22, 80, 8291],
         extra: {'Système': 'MikroTik RouterOS'},
+        pos: at(-18.9137, 47.5361),
       ),
       dev('sw', '192.168.10.2', 'Switch bureau', DeviceKind.switchDev),
       dev(
@@ -96,7 +108,15 @@ NetData demoData() {
         'Antenne émettrice',
         DeviceKind.antenna,
         vendor: 'TP-Link',
-        extra: {'Système': 'TP-Link Pharos', 'Signal': '-58 dBm'},
+        extra: {
+          'Système': 'TP-Link Pharos',
+          'Signal': '-58 dBm',
+          'Fréquence': '5800 MHz',
+        },
+        pos: at(-18.912, 47.537, alt: 1300),
+        notes:
+            'Liaison de 3,2 km vers l’antenne réceptrice ; à 5800 MHz, la '
+            'première zone de Fresnel mesure environ 6,4 m au milieu.',
       ),
       dev(
         'ant2',
@@ -105,7 +125,12 @@ NetData demoData() {
         DeviceKind.antenna,
         vendor: 'TP-Link',
         parent: 'ant1',
-        extra: {'Système': 'TP-Link Pharos', 'Signal': '-61 dBm'},
+        extra: {
+          'Système': 'TP-Link Pharos',
+          'Signal': '-61 dBm',
+          'Fréquence': '5800 MHz',
+        },
+        pos: at(-18.925509, 47.563862, alt: 1270),
       ),
       dev(
         'ap2',
@@ -129,6 +154,7 @@ NetData demoData() {
         'Wi-Fi invités',
         DeviceKind.accessPoint,
         vendor: 'TP-Link',
+        pos: at(-18.914, 47.5356),
       ),
       dev('tel2', '192.168.30.50', 'Invité', DeviceKind.phone, parent: 'ap3'),
     ]

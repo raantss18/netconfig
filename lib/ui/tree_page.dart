@@ -9,10 +9,12 @@ import 'package:netconfig/core/accounting.dart';
 import 'package:netconfig/core/cidr.dart';
 import 'package:netconfig/core/groups.dart';
 import 'package:netconfig/core/models.dart';
+import 'package:netconfig/core/placement.dart';
 import 'package:netconfig/core/topology.dart';
 import 'package:netconfig/ui/common.dart';
 import 'package:netconfig/ui/device_sheet.dart';
 import 'package:netconfig/ui/groups_ui.dart';
+import 'package:netconfig/ui/map_view.dart';
 import 'package:netconfig/ui/shell.dart';
 
 class _Node {
@@ -116,7 +118,7 @@ _Node _buildGroupView(
   return root;
 }
 
-enum _View { tree, groups }
+enum _View { tree, groups, map }
 
 class TreePage extends StatefulWidget {
   const TreePage({super.key});
@@ -292,6 +294,8 @@ class _TreePageState extends State<TreePage> {
             title: 'Réseau',
             subtitle: !hasDevices
                 ? null
+                : _view == _View.map
+                ? _mapSubtitle(s)
                 : '${s.data.devices.length} appareils · $online en ligne · '
                       '${s.data.subnets.length} sous-réseau(x)',
             actions: [
@@ -310,9 +314,21 @@ class _TreePageState extends State<TreePage> {
                         icon: Icon(Icons.workspaces_outline),
                         tooltip: 'Par groupe',
                       ),
+                    const ButtonSegment(
+                      value: _View.map,
+                      icon: Icon(Icons.map_outlined),
+                      tooltip: 'Carte',
+                    ),
                   ],
                   selected: {_view},
-                  onSelectionChanged: (v) => setState(() => _view = v.first),
+                  onSelectionChanged: (v) => setState(() {
+                    _view = v.first;
+                    // No selection on the map.
+                    if (_view == _View.map) {
+                      _selecting = false;
+                      _selected.clear();
+                    }
+                  }),
                 ),
               if (hasDevices)
                 SizedBox(
@@ -361,9 +377,18 @@ class _TreePageState extends State<TreePage> {
                         GroupFilterBar(
                           filter: _groupFilter,
                           onChanged: (f) => setState(() => _groupFilter = f),
-                          onSelect: () => setState(() => _selecting = true),
+                          onSelect: _view == _View.map
+                              ? null
+                              : () => setState(() => _selecting = true),
                         ),
-                      Expanded(child: _list(s)),
+                      Expanded(
+                        child: _view == _View.map
+                            ? NetMapView(
+                                filter: _filter,
+                                groupFilter: _groupFilter,
+                              )
+                            : _list(s),
+                      ),
                     ],
                   ),
           );
@@ -384,6 +409,18 @@ class _TreePageState extends State<TreePage> {
         },
       ),
     );
+  }
+
+  /// « n appareils · p placés · e estimés ».
+  String _mapSubtitle(NetState s) {
+    final placed = placeDevices(
+      s.data.devices,
+      gateway: s.gateway,
+      subnets: s.data.subnets,
+    );
+    final estimated = placed.values.where((p) => p.estimated).length;
+    return '${s.data.devices.length} appareils · '
+        '${placed.length - estimated} placés · $estimated estimés';
   }
 
   Widget _selectionBar(NetState s) {

@@ -6,6 +6,7 @@ import 'package:netconfig/core/accounting.dart';
 import 'package:netconfig/core/cidr.dart';
 import 'package:netconfig/core/demo.dart';
 import 'package:netconfig/core/drivers.dart';
+import 'package:netconfig/core/geo.dart';
 import 'package:netconfig/core/groups.dart';
 import 'package:netconfig/core/models.dart';
 import 'package:netconfig/core/store.dart';
@@ -378,6 +379,63 @@ class NetCubit extends Cubit<NetState> {
     }
     await _save();
     _emit(keepBusy: true, alert: '$removed appareil(s) retiré(s) de ${g.name}');
+  }
+
+  // -------------------------------------------------------- positions ----
+  // Only typed, GPS or sketched positions are stored; estimated ones are
+  // computed for the map (placement.dart) and never saved.
+
+  /// Places [d] at [at] by hand. With [sketchAccuracyM], the point was
+  /// chosen on the schematic background (approximate). Returns false, and
+  /// changes nothing, when the values are invalid or [d] is unknown.
+  Future<bool> placeDevice(
+    Device d,
+    LatLon at, {
+    double? altM,
+    double? sketchAccuracyM,
+  }) async {
+    if (!_d.devices.contains(d)) return false;
+    final pos = GeoPos.tryCreate(
+      at.lat,
+      at.lon,
+      altM: altM,
+      accuracyM: sketchAccuracyM,
+      sketch: sketchAccuracyM != null,
+      updated: DateTime.now(),
+    );
+    if (pos == null) return false;
+    d.position = pos;
+    await _save();
+    _emit(keepBusy: true);
+    return true;
+  }
+
+  /// Sets (or clears, with null) the position of [d] after validating it
+  /// again; an estimated or invalid position is refused (returns false).
+  Future<bool> setPosition(Device d, GeoPos? pos) async {
+    if (!_d.devices.contains(d)) return false;
+    GeoPos? clean;
+    if (pos != null) {
+      if (pos.source == PositionSource.estimated) return false;
+      clean = GeoPos.tryCreate(
+        pos.at.lat,
+        pos.at.lon,
+        source: pos.source,
+        altM: pos.altM,
+        accuracyM: pos.accuracyM,
+        sketch: pos.sketch,
+        updated: pos.updated ?? DateTime.now(),
+      );
+      if (clean == null) return false;
+    }
+    d.position = clean;
+    await _save();
+    _emit(keepBusy: true);
+    return true;
+  }
+
+  Future<void> clearPosition(Device d) async {
+    await setPosition(d, null);
   }
 
   // ------------------------------------------------------- connectors ----
