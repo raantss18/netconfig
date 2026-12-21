@@ -235,7 +235,9 @@ class SpeedPageServer implements SpeedPageHandle {
   Future<void> _handle(HttpRequest req) async {
     final ip = req.connectionInfo?.remoteAddress.address ?? '';
     if (_stopped) return await _plain(req, 503);
-    if (!isAllowedClient(ip, allowed)) return await _plain(req, 403, 'Interdit');
+    if (!isAllowedClient(ip, allowed)) {
+      return await _plain(req, 403, 'Interdit');
+    }
     final host = req.headers.value(HttpHeaders.hostHeader) ?? '';
     if (host.toLowerCase() != _host) return await _plain(req, 404);
     final segments = req.uri.pathSegments;
@@ -250,17 +252,24 @@ class SpeedPageServer implements SpeedPageHandle {
     _active++;
     _activeByIp[ip] = (_activeByIp[ip] ?? 0) + 1;
     final deadline = DateTime.now().add(_limits.perRequest);
+    // At the deadline the connection itself is destroyed: a body that
+    // stalls, or a client that stops reading, cannot keep its slot open.
+    final res = req.response..deadline = _limits.perRequest;
     try {
       final name = segments[2];
+      // The socket is closed by then; this only guards against a handler
+      // that would not notice.
       await _route(
         req,
         ip,
         name,
         deadline,
-      ).timeout(_limits.perRequest, onTimeout: () {});
+      ).timeout(_limits.perRequest + _afterDeadline, onTimeout: () {});
     } on Object {
       // A broken connection: nothing to answer.
     } finally {
+      // Done in time: the timer must not cut a later keep-alive request.
+      res.deadline = null;
       _active--;
       final left = (_activeByIp[ip] ?? 1) - 1;
       if (left <= 0) {
@@ -323,6 +332,8 @@ class SpeedPageServer implements SpeedPageHandle {
   }
 
   static final _buffer = Uint8List(64 * 1024);
+
+  static const _afterDeadline = Duration(seconds: 1);
 
   Future<void> _down(HttpRequest req, DateTime deadline) async {
     final text = req.uri.queryParameters['bytes'] ?? '';

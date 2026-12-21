@@ -63,6 +63,7 @@ class SpeedPageCubit extends Cubit<SpeedPageState> {
     _netSub = _host.stream.listen((s) {
       if (s.demo != _demo) {
         _demo = s.demo;
+        _demoChanges++;
         unawaited(stop());
       }
     });
@@ -71,6 +72,10 @@ class SpeedPageCubit extends Cubit<SpeedPageState> {
   final MeasurementHost _host;
   final SpeedPageStarter _starter;
   late bool _demo;
+
+  /// Counts demo toggles, so an [open] that was waiting for its server
+  /// sees that the demo was entered or left meanwhile (even twice).
+  var _demoChanges = 0;
   late final StreamSubscription<NetState> _netSub;
   SpeedPageHandle? _page;
   StreamSubscription<SpeedPageResult>? _resultSub;
@@ -99,6 +104,9 @@ class SpeedPageCubit extends Cubit<SpeedPageState> {
       return;
     }
     final allowed = allowedFor(net);
+    // The listener above updates _demo as soon as the demo is toggled, so
+    // the toggle count is captured here, before waiting for the server.
+    final changes = _demoChanges;
     emit(const SpeedPageState(opening: true));
     try {
       final page = await _starter(
@@ -107,8 +115,9 @@ class SpeedPageCubit extends Cubit<SpeedPageState> {
         lifetime: Duration(minutes: minutes),
         profile: _host.state.data.speed.profile,
       );
-      if (isClosed || _host.state.demo != _demo) {
+      if (isClosed || _demoChanges != changes || _host.state.demo) {
         await page.stop();
+        if (!isClosed) emit(SpeedPageState(last: state.last));
         return;
       }
       _attach(page);

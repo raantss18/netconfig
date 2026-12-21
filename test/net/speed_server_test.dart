@@ -282,4 +282,141 @@ void main() {
     expect((await _call(at('__down?bytes=800'))).status, 200);
     expect((await _call(at('__down?bytes=800'))).status, 429);
   });
+
+  /// Opens a raw connection that sends the headers of a POST of 1000
+  /// bytes and no body, so the request stays in progress.
+  Future<(Socket, Future<void>)> stalledUpload(String name) async {
+    final u = at(name);
+    final socket = await Socket.connect(u.host, u.port);
+    socket.write(
+      'POST ${u.path} HTTP/1.1\r\n'
+      'Host: ${u.host}:${u.port}\r\n'
+      'Content-Length: 1000\r\n\r\n',
+    );
+    await socket.flush();
+    // Completes when the server closes the connection.
+    final closed = socket
+        .drain<void>()
+        .catchError((Object _) {})
+        .whenComplete(socket.destroy);
+    return (socket, closed);
+  }
+
+  for (final name in ['__up', 'result']) {
+    test('a stalled $name body is cut at the per-request deadline', () async {
+      await open(
+        limits: const SpeedServerLimits(
+          perRequest: Duration(milliseconds: 300),
+          perIp: 1,
+        ),
+      );
+      final (_, closed) = await stalledUpload(name);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      // Still in progress: the slot of this client is taken.
+      expect((await _call(at('ping'))).status, 429);
+      final t = Stopwatch()..start();
+      await closed.timeout(const Duration(seconds: 3));
+      expect(t.elapsed, lessThan(const Duration(seconds: 1)));
+      // The connection is gone, the slot is free again (the counters are
+      // released just after).
+      await Future<void>.delayed(const Duration(milliseconds: 1300));
+      expect((await _call(at('ping'))).status, 200);
+    });
+  }
+
+  test('a client that stops reading __down is cut at the deadline', () async {
+    await open(
+      limits: const SpeedServerLimits(
+        perRequest: Duration(milliseconds: 300),
+        perIp: 1,
+      ),
+    );
+    final u = at('__down?bytes=$maxRequestBytes');
+    final socket = await Socket.connect(u.host, u.port);
+    socket.write(
+      'GET ${u.path}?${u.query} HTTP/1.1\r\n'
+      'Host: ${u.host}:${u.port}\r\n\r\n',
+    );
+    await socket.flush();
+    // Reads nothing, then waits for the server to close.
+    var got = 0;
+    final sub = socket.listen((b) => got += b.length)..pause();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect((await _call(at('ping'))).status, 429);
+    // Past the deadline while still not reading: the server cuts the
+    // answer, so reading now ends early instead of getting all the bytes.
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    final closed = Completer<void>();
+    sub
+      ..onDone(closed.complete)
+      ..onError((Object _) {
+        if (!closed.isCompleted) closed.complete();
+      })
+      ..resume();
+    await closed.future.timeout(const Duration(seconds: 5));
+    expect(got, lessThan(maxRequestBytes));
+    await sub.cancel();
+    socket.destroy();
+    await Future<void>.delayed(const Duration(milliseconds: 1300));
+    expect((await _call(at('ping'))).status, 200);
+  });
+
+  test('beyond 1 request per client, or 1 in all, gets 429', () async {
+    await open(limits: const SpeedServerLimits(perIp: 1));
+    var (s, _) = await stalledUpload('__up');
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    final r = await _call(at('ping'));
+    expect(r.status, 429);
+    expect(r.text, 'Trop de requêtes');
+    s.destroy();
+    await page.stop();
+
+    await open(limits: const SpeedServerLimits(total: 1));
+    (s, _) = await stalledUpload('__up');
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect((await _call(at('ping'))).status, 429);
+    s.destroy();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect((await _call(at('ping'))).status, 200);
+  });
+
+  test(
+    'a body that trickles in is cut at the deadline (408 or closed)',
+    () async {
+      await open(
+        limits: const SpeedServerLimits(
+          perRequest: Duration(milliseconds: 300),
+        ),
+      );
+      final u = at('__up');
+      final socket = await Socket.connect(u.host, u.port);
+      final got = BytesBuilder();
+      var closed = false;
+      final done = socket
+          .forEach(got.add)
+          .catchError((Object _) {})
+          .whenComplete(() => closed = true);
+      socket.write(
+        'POST ${u.path} HTTP/1.1\r\n'
+        'Host: ${u.host}:${u.port}\r\n'
+        'Content-Length: 100000\r\n\r\n',
+      );
+      final t = Stopwatch()..start();
+      // 10 bytes every 50 ms: never idle, never finished.
+      while (!closed && t.elapsed < const Duration(seconds: 3)) {
+        try {
+          socket.add(List.filled(10, 1));
+          await socket.flush();
+        } on Object {
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      await done.timeout(const Duration(seconds: 3));
+      expect(t.elapsed, lessThan(const Duration(seconds: 1)));
+      socket.destroy();
+      final text = utf8.decode(got.takeBytes(), allowMalformed: true);
+      expect(text.isEmpty || text.startsWith('HTTP/1.1 408'), isTrue);
+    },
+  );
 }

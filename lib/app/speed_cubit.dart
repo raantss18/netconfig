@@ -64,6 +64,12 @@ class SpeedTestCubit extends Cubit<SpeedTestState> {
     if (!isClosed) emit(state.copyWith(running: false, message: message));
   }
 
+  /// Shows what is being measured. The screen may close the cubit during
+  /// a test: the test then goes on and its real result is still recorded.
+  void _phase(String phase) {
+    if (!isClosed) emit(state.copyWith(running: true, phase: phase));
+  }
+
   /// Error that prevents any test now, or null.
   String? _refusal() {
     final s = _host.state;
@@ -98,7 +104,7 @@ class SpeedTestCubit extends Cubit<SpeedTestState> {
       _say('Adresse invalide : $ip');
       return null;
     }
-    emit(state.copyWith(running: true, phase: 'Latence vers $label…'));
+    _phase('Latence vers $label…');
     Measurement m;
     final id = _deviceId(ip);
     try {
@@ -148,12 +154,12 @@ class SpeedTestCubit extends Cubit<SpeedTestState> {
       _say('Port invalide : de 1024 à 65535.');
       return null;
     }
-    emit(state.copyWith(running: true, phase: 'Recherche d’iperf3…'));
+    _phase('Recherche d’iperf3…');
     if (!await _engine.hasIperf3()) {
       _say('iperf3 n’est pas installé sur cette machine.');
       return null;
     }
-    emit(state.copyWith(running: true, phase: 'Connexion à $target:$port…'));
+    _phase('Connexion à $target:$port…');
     if (!await _engine.probePort(target, port)) {
       _say(
         'Aucun serveur iperf3 ne répond sur $target:$port. Lancez '
@@ -172,14 +178,14 @@ class SpeedTestCubit extends Cubit<SpeedTestState> {
     final streams = _settings.streams;
     Measurement m;
     try {
-      emit(state.copyWith(running: true, phase: 'Envoi vers $label…'));
+      _phase('Envoi vers $label…');
       final up = await _engine.iperf(
         target,
         port,
         seconds: p.seconds,
         streams: streams,
       );
-      emit(state.copyWith(running: true, phase: 'Réception depuis $label…'));
+      _phase('Réception depuis $label…');
       final down = await _engine.iperf(
         target,
         port,

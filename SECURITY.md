@@ -84,8 +84,9 @@ commandes en root. Voici ce qui est fait, et ce qui ne l'est pas encore.
   (`default-src 'none'`, scripts, styles et connexions de même origine seulement, ni cadre ni
   formulaire), `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`,
   `nosniff` et `no-store`, sans en-tête CORS. Limites : connexion inactive fermée après 10 s,
-  30 s par requête, 4 requêtes simultanées par client et 8 en tout, 50 Mo par requête, 1 Go par
-  ouverture ; un résultat fait 4 Ko au plus, 20 par ouverture et 3 par minute et par client. Les
+  30 s par requête (passé ce délai la connexion est coupée, même si le client n'envoie plus rien
+  ou ne lit plus, et sa place n'est libérée qu'ensuite), 4 requêtes simultanées par client et 8
+  en tout, 50 Mo par requête, 1 Go par ouverture ; un résultat fait 4 Ko au plus, 20 par ouverture et 3 par minute et par client. Les
   valeurs reçues sont bornées, la description du navigateur est nettoyée, et le résultat est
   enregistré comme « déclaré par l'appareil ». Rien de ce qui est reçu n'entre dans une commande.
   Sous Android, la page n'a pas été essayée.

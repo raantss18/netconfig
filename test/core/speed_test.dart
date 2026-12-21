@@ -255,6 +255,18 @@ void main() {
       expect(Measurement.tryFromJson({'id': 'x1', 'at': 3}), isNull);
       expect(Measurement.tryFromJson('texte'), isNull);
     });
+    test('the id must be 1 to 32 of A-Z a-z 0-9 _ -', () {
+      final at = DateTime.utc(2026).toIso8601String();
+      expect(Measurement.tryFromJson({'id': 'a' * 32, 'at': at}), isNotNull);
+      expect(Measurement.tryFromJson({'id': 'a_b-C9', 'at': at}), isNotNull);
+      expect(Measurement.tryFromJson({'id': 'a' * 33, 'at': at}), isNull);
+      expect(Measurement.tryFromJson({'id': '', 'at': at}), isNull);
+      expect(Measurement.tryFromJson({'id': 'a/b', 'at': at}), isNull);
+      expect(Measurement.tryFromJson({'id': '../x', 'at': at}), isNull);
+      expect(Measurement.tryFromJson({'id': 'é1', 'at': at}), isNull);
+      expect(Measurement.tryFromJson({'id': 12, 'at': at}), isNull);
+      expect(Measurement.tryFromJson({'at': at}), isNull);
+    });
     test('wrong types and out-of-range values are ignored', () {
       final m = Measurement.tryFromJson({
         'id': 'x1',
@@ -338,6 +350,12 @@ void main() {
       expect(parseBrowserResult({'down': 5, 'cmd': 'x'}), isNull);
       expect(parseBrowserResult({'ua': 'x'}), isNull);
       expect(parseBrowserResult([1]), isNull);
+    });
+    test('ua: a string of at most 400 characters', () {
+      expect(parseBrowserResult({'down': 1, 'ua': 'a' * 400}), isNotNull);
+      expect(parseBrowserResult({'down': 1, 'ua': 'a' * 401}), isNull);
+      expect(parseBrowserResult({'down': 1, 'ua': 7}), isNull);
+      expect(parseBrowserResult({'down': 1, 'ua': null})!.userAgent, '');
     });
   });
 

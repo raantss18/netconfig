@@ -34,6 +34,10 @@ class _Engine implements SpeedEngine {
   final bool portOpen;
   final calls = <String>[];
 
+  /// When set, the matching call waits for it.
+  Completer<void>? probeGate;
+  Completer<void>? iperfGate;
+
   @override
   Future<List<double?>> pingSamples(String host, {int count = 20}) async {
     calls.add('ping $host');
@@ -49,6 +53,7 @@ class _Engine implements SpeedEngine {
   @override
   Future<bool> probePort(String host, int port) async {
     calls.add('probe $host:$port');
+    await probeGate?.future;
     return portOpen;
   }
 
@@ -61,6 +66,7 @@ class _Engine implements SpeedEngine {
     bool reverse = false,
   }) async {
     calls.add('iperf $host:$port${reverse ? ' -R' : ''}');
+    if (!reverse) await iperfGate?.future;
     return IperfResult(reverse: reverse, receivedKbps: reverse ? 900 : 800);
   }
 
@@ -185,6 +191,32 @@ void main() {
       expect(m.deviceId, 'srv');
       await c.close();
     });
+
+    for (final gate in ['probe', 'iperf']) {
+      test('closing the screen during $gate records the real result', () async {
+        final host = _Host(_live());
+        final engine = _Engine();
+        final pending = Completer<void>();
+        if (gate == 'probe') {
+          engine.probeGate = pending;
+        } else {
+          engine.iperfGate = pending;
+        }
+        final c = SpeedTestCubit(host, engine: engine);
+        final run = c.runIperf('192.168.10.10', 5201);
+        await Future<void>.delayed(Duration.zero);
+        expect(c.state.running, isTrue);
+        await c.close();
+        pending.complete();
+        final m = await run;
+        expect(m, isNotNull);
+        expect(m!.failed, isFalse);
+        expect(m.downKbps, 900);
+        expect(m.upKbps, 800);
+        expect(host.added, [m]);
+        expect(engine.calls.last, 'iperf 192.168.10.10:5201 -R');
+      });
+    }
 
     test('a closed port is reported without running iperf3', () async {
       final engine = _Engine(portOpen: false);
@@ -316,6 +348,48 @@ void main() {
       await c.close();
       await net.close();
     });
+
+    for (final twice in [false, true]) {
+      test(
+        'a page that opens after the demo was ${twice ? 'entered and left' : 'entered'} is closed',
+        () async {
+          final net = NetCubit(null);
+          final started = Completer<void>();
+          final release = Completer<void>();
+          late _FakePage page;
+          final c = SpeedPageCubit(
+            _HostOf(net, _live()),
+            starter:
+                ({
+                  required address,
+                  required allowed,
+                  required lifetime,
+                  required profile,
+                }) async {
+                  started.complete();
+                  await release.future;
+                  return page = _FakePage(allowed);
+                },
+          );
+          final opening = c.open(c.candidates().single, 10);
+          await started.future;
+          expect(c.state.opening, isTrue);
+          net.enterDemo();
+          await Future<void>.delayed(Duration.zero);
+          if (twice) {
+            await net.leaveDemo();
+            await Future<void>.delayed(Duration.zero);
+          }
+          release.complete();
+          await opening;
+          expect(page.stopped, isTrue);
+          expect(c.state.isOpen, isFalse);
+          expect(c.state.opening, isFalse);
+          await c.close();
+          await net.close();
+        },
+      );
+    }
   });
 }
 
