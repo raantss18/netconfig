@@ -35,9 +35,9 @@ Rendez l'AppImage exécutable (`chmod +x`) puis lancez-la. Sommes de contrôle :
   positions saisies à la main (aucune tuile en ligne). Une position placée à la main sur le fond
   schématique est approximative.
 - **Test de débit** — latence de la passerelle, iperf3 entre deux points du réseau, page de test
-  locale temporaire pour le navigateur d'un autre appareil (**non essayée sur Android**) et, après
-  votre accord dans l'application, test de cette machine vers Internet (speed.cloudflare.com par
-  défaut) ; historique des mesures.
+  locale temporaire pour le navigateur d'un autre appareil et, après votre accord dans
+  l'application, test de cette machine vers Internet (speed.cloudflare.com par défaut) ; historique
+  des mesures. (**Non essayé sur Android** : latence, page de test, test Internet.)
 - **Messages** — message affiché sur un appareil, un groupe ou un sous-réseau : notification sur
   cette machine Linux (notify-send) et notification de bureau via SSH (**non essayée sur matériel
   réel**) ; un appareil tiers sans netconfig ne peut pas en recevoir, et c'est indiqué.

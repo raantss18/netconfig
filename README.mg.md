@@ -37,10 +37,10 @@ Ataovy azo alefa ny AppImage (`chmod +x`) dia sokafy. Fanamarinana : [SHA256SUMS
   elanelana ; toerana soratana amin'ny tanana (tsy misy sarintany an-tserasera). Tombatombana ihany
   ny toerana apetraka amin'ny tanana eo amin'ny sarintany tsotra.
 - **Fitsapana hafainganana** — fahatarana mankany amin'ny passerelle, iperf3 eo anelanelan'ny teboka
-  roa ao amin'ny tambajotra, pejy fitsapana vonjimaika ho an'ny navigateur-n'ny fitaovana hafa
-  (**mbola tsy voatsapa tamin'ny Android**) ary, rehefa nanaiky ianao tao amin'ny application,
-  fitsapana avy amin'ity milina ity mankany Internet (speed.cloudflare.com raha tsy ovaina) ;
-  tantaran'ny fandrefesana.
+  roa ao amin'ny tambajotra, pejy fitsapana vonjimaika ho an'ny navigateur-n'ny fitaovana hafa ary,
+  rehefa nanaiky ianao tao amin'ny application, fitsapana avy amin'ity milina ity mankany Internet
+  (speed.cloudflare.com raha tsy ovaina) ; tantaran'ny fandrefesana. (**Mbola tsy voatsapa
+  tamin'ny Android** : fahatarana, pejy fitsapana, fitsapana Internet.)
 - **Hafatra** — hafatra aseho eo amin'ny fitaovana iray, vondrona iray na zana-tambajotra iray :
   fampandrenesana eto amin'ity milina Linux ity (notify-send) sy fampandrenesana amin'ny birao
   amin'ny alalan'ny SSH (**mbola tsy voatsapa tamin'ny tena fitaovana**) ; ny fitaovana hafa tsy

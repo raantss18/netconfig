@@ -18,9 +18,10 @@ version indiquée dans `pubspec.yaml`.
   Une position placée à la main sur ce fond est approximative.
 - Test de débit (Outils → Débit, fiche appareil, carte de sous-réseau) : latence, gigue et perte
   vers la passerelle ; iperf3 entre deux points du réseau ; page de test locale temporaire, protégée
-  par un jeton, pour mesurer depuis le navigateur d'un autre appareil (non essayée sur Android) ;
+  par un jeton, pour mesurer depuis le navigateur d'un autre appareil ;
   test de cette machine vers Internet (speed.cloudflare.com et ping 1.1.1.1 par défaut, réglables),
   lancé seulement à la main et après votre accord dans l'application ; historique des mesures.
+  Non essayé sur Android : latence, page de test et test Internet.
 - Messages vers un appareil, un groupe ou un sous-réseau : notification sur cette machine sous Linux
   (notify-send) et notification de bureau via SSH sur un poste Linux administré (non essayée sur
   matériel réel) ; journal dans Outils → Messages. Un appareil tiers sans netconfig ne peut pas

@@ -38,7 +38,9 @@ tool/release.sh "notes fr" "notes en" && tool/publish.sh
 
 Les tests et la création de projet passent par les outils MCP very_good_cli (un hook bloque
 `flutter test` et `flutter create`). Captures du site : test `test/screenshots/shots_test.dart`
-avec `--dart-define=SHOTS=true` et mise à jour des goldens.
+avec `--dart-define=SHOTS=true` et mise à jour des goldens ; il faut la police DejaVu Sans
+(`ttf-dejavu` / `fonts-dejavu-core`, ou `SHOTS_FALLBACK_FONT=/chemin/DejaVuSans.ttf`), sinon le
+test s'arrête avec un message au lieu de produire des flèches vides.
 
 Code : `lib/core/` (modèles, CIDR, comptabilité, script de limitation, connecteurs),
 `lib/net/` (outils réseau, reconnaissance), `lib/app/net_cubit.dart` (état), `lib/ui/` (écrans).

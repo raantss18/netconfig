@@ -33,8 +33,9 @@ Make the AppImage executable (`chmod +x`) and run it. Checksums: [SHA256SUMS.txt
 - **Map** — offline schematic map of the devices and links, with distances; positions typed in by
   hand (no online map tiles). Positions dropped by hand on the schematic background are approximate.
 - **Speed test** — gateway latency, iperf3 between two points of the LAN, a temporary local test page
-  for another device's browser (**not tried on Android**), and, after your consent in the app, a
-  test from this machine to the Internet (speed.cloudflare.com by default); history of measurements.
+  for another device's browser, and, after your consent in the app, a test from this machine to the
+  Internet (speed.cloudflare.com by default); history of measurements. (**Not tried on Android**:
+  latency, test page and Internet test.)
 - **Messages** — show a message on a device, a group or a subnet: notification on this Linux machine
   (notify-send) and desktop notification over SSH (**not tried on real hardware**); third-party
   devices without netconfig cannot receive one and are shown as such.

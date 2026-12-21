@@ -30,20 +30,27 @@ Future<void> _loadFonts() async {
   final icons = FontLoader('MaterialIcons')
     ..addFont(read('MaterialIcons-Regular.otf'));
   await icons.load();
-  // Roboto has no arrows (↓ ↑ ↔): fall back on a system font when one is
-  // installed, so the captures show what the desktop app shows.
-  for (final path in const [
+  // Roboto has no arrows (↓ ↑ ↔): fall back on DejaVu Sans, so the captures
+  // show what the desktop app shows. Without it the arrows would render as
+  // empty boxes, so stop rather than write broken captures.
+  final override = Platform.environment['SHOTS_FALLBACK_FONT'];
+  final candidates = [
+    ?override,
     '/usr/share/fonts/TTF/DejaVuSans.ttf',
     '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
-  ]) {
-    final f = File(path);
-    if (f.existsSync()) {
-      final fallback = FontLoader('Fallback')
-        ..addFont(Future.value(ByteData.sublistView(f.readAsBytesSync())));
-      await fallback.load();
-      break;
-    }
+  ];
+  final found = candidates.map(File.new).where((f) => f.existsSync());
+  if (found.isEmpty) {
+    throw StateError(
+      'DejaVu Sans not found (tried ${candidates.join(', ')}). Install it '
+      '(Arch: ttf-dejavu, Debian/Ubuntu: fonts-dejavu-core) or set '
+      'SHOTS_FALLBACK_FONT to the path of DejaVuSans.ttf.',
+    );
   }
+  final fallback = FontLoader(
+    'Fallback',
+  )..addFont(Future.value(ByteData.sublistView(found.first.readAsBytesSync())));
+  await fallback.load();
 }
 
 void main() {
