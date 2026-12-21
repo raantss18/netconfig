@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,8 +16,15 @@ import 'package:netconfig/update/updater.dart';
 class _Engine implements SpeedEngine {
   final calls = <String>[];
 
+  /// When set, the download waits for it or for the cancel.
+  Completer<void>? downloadGate;
+
   @override
-  Future<List<double?>> pingSamples(String host, {int count = 20}) async {
+  Future<List<double?>> pingSamples(
+    String host, {
+    int count = 20,
+    SpeedCancel? cancel,
+  }) async {
     calls.add('ping $host');
     return [10, 12];
   }
@@ -50,6 +59,10 @@ class _Engine implements SpeedEngine {
     SpeedCancel? cancel,
   }) async {
     calls.add('download ${base.host}');
+    final gate = downloadGate;
+    if (gate != null) {
+      await Future.any([gate.future, ?cancel?.whenCancelled]);
+    }
     return const HttpTransfer(bytes: 1000000, elapsed: Duration(seconds: 1));
   }
 
@@ -258,6 +271,99 @@ void main() {
       expect(cubit.state.data.speed.effectiveBase, defaultSpeedBase);
       expect(cubit.state.data.speed.effectivePingHost, defaultPingHost);
       expect(engine.calls, isEmpty);
+    });
+
+    testWidgets('Retirer l’accord: the next Lancer asks again', (tester) async {
+      await pumpLive(tester);
+      await cubit.saveSpeedSettings(const SpeedSettings(consented: true));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('speed-internet-settings')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('speed-settings-revoke')));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('speed-settings-revoke')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('speed-settings-save')));
+      await tester.pumpAndSettle();
+      expect(cubit.state.data.speed.consented, isFalse);
+      await tester.tap(find.byKey(const ValueKey('speed-run')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('speed-consent')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('speed-consent-refuse')));
+      await tester.pumpAndSettle();
+      expect(engine.calls, isEmpty);
+    });
+
+    testWidgets('Arrêter stops the test and keeps what was measured', (
+      tester,
+    ) async {
+      await pumpLive(tester);
+      await cubit.saveSpeedSettings(const SpeedSettings(consented: true));
+      engine.downloadGate = Completer<void>();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('speed-run')));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const ValueKey('speed-run')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('speed-internet-stop')));
+      await tester.pumpAndSettle();
+      final m = cubit.state.data.measurements.single;
+      expect(m.error, 'Test arrêté.');
+      expect(m.latencyMs, 11);
+      expect(engine.calls.where((c) => c.startsWith('upload')), isEmpty);
+      expect(find.byKey(const ValueKey('speed-internet-stop')), findsNothing);
+      final values = tester.widget<Text>(
+        find.byKey(const ValueKey('speed-internet-values')),
+      );
+      expect(values.data, contains('latence 11'));
+    });
+
+    testWidgets('a partial result shows its values and its error', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: InternetResult(
+              m: Measurement(
+                id: 'r2',
+                at: DateTime.now(),
+                kind: MeasureKind.local,
+                server: 'speed.cloudflare.com',
+                latencyMs: 20,
+                downKbps: 50000,
+                bytesUsed: 5000000,
+                error: 'Coupure.',
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(
+        find.byKey(const ValueKey('speed-internet-values')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('↓ 50'), findsOneWidget);
+      expect(find.textContaining('latence 20'), findsOneWidget);
+      expect(find.textContaining('5.0 Mo'), findsOneWidget);
+    });
+
+    test('measurementSummary keeps the values of a partial result', () {
+      final m = Measurement(
+        id: 'r3',
+        at: DateTime.now(),
+        kind: MeasureKind.local,
+        latencyMs: 20,
+        error: 'Test arrêté.',
+      );
+      expect(measurementSummary(m), startsWith('latence 20'));
+      expect(measurementSummary(m), endsWith('Échec : Test arrêté.'));
+      final none = Measurement(
+        id: 'r4',
+        at: DateTime.now(),
+        kind: MeasureKind.local,
+        error: 'Coupure.',
+      );
+      expect(measurementSummary(none), 'Échec : Coupure.');
     });
 
     testWidgets('a strong rise under load shows the bufferbloat alert', (

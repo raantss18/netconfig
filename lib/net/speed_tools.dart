@@ -24,8 +24,12 @@ class SpeedCancel {
 
 /// A test that could not run, with a message for the user.
 class SpeedTestException implements Exception {
-  const SpeedTestException(this.message);
+  const SpeedTestException(this.message, {this.bytes = 0});
   final String message;
+
+  /// Bytes already moved by the transfer that failed (counted in the
+  /// volume of the test).
+  final int bytes;
   @override
   String toString() => message;
 }
@@ -52,8 +56,13 @@ class HttpTransfer {
 
 /// What the speed cubits need from the system; faked in tests.
 abstract class SpeedEngine {
-  /// Round-trip times of [count] pings to [host] (null: lost).
-  Future<List<double?>> pingSamples(String host, {int count = 20});
+  /// Round-trip times of [count] pings to [host] (null: lost). [cancel]
+  /// stops the pings; the answers already received are kept.
+  Future<List<double?>> pingSamples(
+    String host, {
+    int count = 20,
+    SpeedCancel? cancel,
+  });
 
   Future<bool> hasIperf3();
 
@@ -127,33 +136,66 @@ class IoSpeedEngine implements SpeedEngine {
   ];
 
   @override
-  Future<List<double?>> pingSamples(String host, {int count = 20}) async {
+  Future<List<double?>> pingSamples(
+    String host, {
+    int count = 20,
+    SpeedCancel? cancel,
+  }) async {
     if (!isValidSpeedHost(host)) {
       throw const SpeedTestException('Adresse invalide.');
     }
     final n = count.clamp(1, 100);
+    bool cancelled() => cancel?.isCancelled ?? false;
+    // Null when ping cannot start or does not end within [seconds]. The
+    // process is killed on time-out and on [cancel].
     Future<ProcessResult?> run(String interval, int seconds) async {
+      if (cancelled()) return null;
+      final Process p;
       try {
-        return await Process.run(
-          'ping',
-          pingArgs(host, n, interval),
-        ).timeout(Duration(seconds: seconds));
+        p = await Process.start('ping', pingArgs(host, n, interval));
       } on Object {
         return null;
       }
+      final out = StringBuffer();
+      final err = StringBuffer();
+      final outDone = p.stdout
+          .transform(systemEncoding.decoder)
+          .forEach(out.write);
+      final errDone = p.stderr
+          .transform(systemEncoding.decoder)
+          .forEach(err.write);
+      var timedOut = false;
+      final timer = Timer(Duration(seconds: seconds), () {
+        timedOut = true;
+        p.kill();
+      });
+      unawaited(cancel?.whenCancelled.then((_) => p.kill()));
+      final code = await p.exitCode;
+      timer.cancel();
+      try {
+        await Future.wait([outDone, errDone])
+            .timeout(const Duration(seconds: 2));
+      } on Object {
+        // Keep what was read.
+      }
+      if (timedOut) return null;
+      return ProcessResult(p.pid, code, '$out', '$err');
     }
 
     var r = await run('0.2', n ~/ 5 + 6);
     final out = r == null ? '' : '${r.stdout}';
     // Some ping versions refuse an interval under 1 s for a user.
-    if (r == null || (r.exitCode != 0 && !out.contains('bytes from'))) {
+    if (!cancelled() &&
+        (r == null || (r.exitCode != 0 && !out.contains('bytes from')))) {
       final err = r == null ? '' : '${r.stderr}';
       if (r == null || err.trim().isNotEmpty) r = await run('1', n + 6);
     }
     if (r == null) {
+      if (cancelled()) return const [];
       throw const SpeedTestException('ping est indisponible ou ne répond pas.');
     }
     final samples = parsePingSamples('${r.stdout}');
+    if (cancelled()) return samples;
     return samples.isEmpty ? List.filled(n, null) : samples;
   }
 
@@ -459,14 +501,20 @@ class IoSpeedEngine implements SpeedEngine {
 
     final share = (total + n - 1) ~/ n;
     try {
-      await Future.wait([for (var i = 0; i < n; i++) worker(share)]);
-    } on SpeedTestException {
-      rethrow;
+      // The first failure stops the other workers at once.
+      await Future.wait([
+        for (var i = 0; i < n; i++) worker(share),
+      ], eagerError: true);
+    } on SpeedTestException catch (e) {
+      halt();
+      throw SpeedTestException(e.message, bytes: counted);
     } on Object catch (e) {
       if (!stop) {
+        halt();
         throw SpeedTestException(
           'Échec de la connexion au serveur de test : '
           '${e.runtimeType}',
+          bytes: counted,
         );
       }
     } finally {

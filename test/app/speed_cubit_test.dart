@@ -46,9 +46,23 @@ class _Engine implements SpeedEngine {
   Completer<void>? probeGate;
   Completer<void>? iperfGate;
 
+  /// When set, the download waits for it or for the cancel.
+  Completer<void>? downloadGate;
+
+  /// Pings after the first one never answer unless cancelled (a slow
+  /// ping under load).
+  bool loadedPingHangs = false;
+
   @override
-  Future<List<double?>> pingSamples(String host, {int count = 20}) async {
+  Future<List<double?>> pingSamples(
+    String host, {
+    int count = 20,
+    SpeedCancel? cancel,
+  }) async {
     calls.add('ping $host');
+    if (loadedPingHangs && _ping > 0) {
+      await Completer<void>().future;
+    }
     return pings[_ping++ < pings.length ? _ping - 1 : pings.length - 1];
   }
 
@@ -87,6 +101,17 @@ class _Engine implements SpeedEngine {
     SpeedCancel? cancel,
   }) async {
     calls.add('download $base');
+    final gate = downloadGate;
+    if (gate != null) {
+      await Future.any([gate.future, ?cancel?.whenCancelled]);
+      if (cancel?.isCancelled ?? false) {
+        return const HttpTransfer(
+          bytes: 2000000,
+          elapsed: Duration(seconds: 1),
+          cancelled: true,
+        );
+      }
+    }
     return const HttpTransfer(bytes: 5000000, elapsed: Duration(seconds: 1));
   }
 
@@ -361,6 +386,87 @@ void main() {
       expect(host.added, [m]);
       expect(c.state.message, 'Coupure.');
       await c.close();
+    });
+
+    test('bytes moved before a transfer error count in the volume', () async {
+      final host = consented();
+      final engine = _Engine()
+        ..uploadError = const SpeedTestException('Coupure.', bytes: 1234567);
+      final c = SpeedTestCubit(host, engine: engine);
+      final m = await c.runInternet();
+      expect(m!.bytesUsed, 5000000 + 1234567);
+      expect(m.details['Volume'], '6.2 Mo');
+      await c.close();
+    });
+
+    test('Arrêter during the download ends the test at once', () async {
+      final host = consented();
+      final engine = _Engine()
+        ..downloadGate = Completer<void>()
+        ..loadedPingHangs = true;
+      final c = SpeedTestCubit(host, engine: engine);
+      final run = c.runInternet();
+      await Future<void>.delayed(Duration.zero);
+      expect(c.state.running, isTrue);
+      expect(c.state.phase, 'Réception depuis speed.cloudflare.com…');
+      c.cancel();
+      final m = await run.timeout(const Duration(seconds: 2));
+      expect(m!.error, 'Test arrêté.');
+      expect(m.downKbps, 16000);
+      expect(m.latencyMs, 2);
+      expect(m.loadedLatencyMs, isNull);
+      expect(m.bytesUsed, 2000000);
+      expect(engine.calls.where((x) => x.startsWith('upload')), isEmpty);
+      expect(host.added, [m]);
+      expect(c.state.running, isFalse);
+      expect(c.state.message, 'Test arrêté.');
+      await c.close();
+    });
+
+    test('one test per host: a new screen follows it, refuses a second '
+        'one and can stop it', () async {
+      final host = consented();
+      final engine = _Engine()..downloadGate = Completer<void>();
+      final first = SpeedTestCubit(host, engine: engine);
+      final run = first.runInternet();
+      await Future<void>.delayed(Duration.zero);
+      // The screen is left, then opened again.
+      await first.close();
+      final second = SpeedTestCubit(host, engine: engine);
+      expect(second.state.running, isTrue);
+      expect(second.state.phase, 'Réception depuis speed.cloudflare.com…');
+      expect(second.hostRunning, isTrue);
+      expect(await second.runInternet(), isNull);
+      expect(second.state.message, 'Une autre tâche est en cours.');
+      expect(await second.runGateway(), isNull);
+      expect(engine.calls.where((x) => x.startsWith('download')), hasLength(1));
+      // « Arrêter » on the new screen stops the first test.
+      second.cancel();
+      final m = await run.timeout(const Duration(seconds: 2));
+      expect(m!.error, 'Test arrêté.');
+      await Future<void>.delayed(Duration.zero);
+      expect(second.state.running, isFalse);
+      expect(second.state.last, m);
+      expect(second.hostRunning, isFalse);
+      // The host is free again.
+      engine.downloadGate = null;
+      final again = await second.runInternet();
+      expect(again!.error, isNull);
+      await second.close();
+    });
+
+    test('a test on another host does not block this one', () async {
+      final engine = _Engine()..downloadGate = Completer<void>();
+      final a = SpeedTestCubit(consented(), engine: engine);
+      final b = SpeedTestCubit(consented(), engine: _Engine());
+      final run = a.runInternet();
+      await Future<void>.delayed(Duration.zero);
+      expect(b.hostRunning, isFalse);
+      expect((await b.runInternet())!.error, isNull);
+      a.cancel();
+      await run;
+      await a.close();
+      await b.close();
     });
 
     test('a custom server and ping host are used as set', () async {

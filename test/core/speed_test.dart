@@ -421,7 +421,7 @@ void main() {
     test('server, bytes and latency under load round-trip', () {
       final m = Measurement(
         id: 'n1',
-        at: DateTime.utc(2026, 12, 1),
+        at: DateTime.utc(2026, 12),
         kind: MeasureKind.local,
         server: 'speed.cloudflare.com',
         bytesUsed: 8000000,

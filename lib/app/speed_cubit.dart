@@ -43,27 +43,66 @@ class SpeedTestState {
   );
 }
 
-/// Runs one speed test at a time from this machine, for one screen: pings
-/// to the gateway or a device, iperf3 to a device, and the test towards
-/// Internet ([runInternet]), which is refused until the user agreed to it
-/// in the application ([SpeedSettings.consented]).
+/// A test running from this machine. It outlives the screen that started
+/// it: every [SpeedTestCubit] of the same host follows it (phase, result)
+/// and can stop it.
+class _Run {
+  _Run(this.cancel);
+
+  /// Set for the test towards Internet only.
+  final SpeedCancel? cancel;
+  String phase = '';
+
+  /// Cubits showing this test, the one that started it included.
+  final cubits = <SpeedTestCubit>{};
+}
+
+/// Runs one speed test at a time from this machine: pings to the gateway
+/// or a device, iperf3 to a device, and the test towards Internet
+/// ([runInternet]), which is refused until the user agreed to it in the
+/// application ([SpeedSettings.consented]).
+///
+/// One cubit is created per screen, but the running test belongs to the
+/// host: a screen opened during a test shows it, with « Arrêter », and
+/// refuses a second one.
 class SpeedTestCubit extends Cubit<SpeedTestState> {
   SpeedTestCubit(this._host, {SpeedEngine? engine})
     : _engine = engine ?? IoSpeedEngine(),
-      super(const SpeedTestState());
+      super(_initial(_runs[_host])) {
+    _runs[_host]?.cubits.add(this);
+  }
+
+  static SpeedTestState _initial(_Run? run) => run == null
+      ? const SpeedTestState()
+      : SpeedTestState(running: true, phase: run.phase);
+
+  /// Running test of each host.
+  static final _runs = Expando<_Run>('speed test runs');
 
   final MeasurementHost _host;
   final SpeedEngine _engine;
+
+  /// The test started by this cubit, until it ends.
+  _Run? _own;
 
   static const demoRefusal = 'Indisponible en démonstration.';
   static const consentRefusal =
       'Le test vers Internet attend votre accord : lancez-le depuis '
       'Outils → Débit → Cette machine → Internet.';
 
-  SpeedCancel? _cancel;
+  /// Stops the running test towards Internet, whichever screen started
+  /// it; what was measured is kept.
+  void cancel() => _runs[_host]?.cancel?.cancel();
 
-  /// Stops the running test towards Internet; what was measured is kept.
-  void cancel() => _cancel?.cancel();
+  /// Whether a test from this machine is running (from any screen).
+  bool get hostRunning => _runs[_host] != null;
+
+  @override
+  Future<void> close() {
+    // The test goes on: another screen can follow and stop it.
+    _runs[_host]?.cubits.remove(this);
+    return super.close();
+  }
 
   /// Looks for iperf3 (hidden source when absent).
   Future<void> init() async {
@@ -71,21 +110,51 @@ class SpeedTestCubit extends Cubit<SpeedTestState> {
     if (!isClosed) emit(state.copyWith(hasIperf3: has));
   }
 
+  void _show(SpeedTestState s) {
+    if (!isClosed) emit(s);
+  }
+
+  /// Cubits to tell about the test of this cubit.
+  Set<SpeedTestCubit> get _audience => {...?_own?.cubits, this};
+
+  /// Ends the test of this cubit, if any, and shows [message].
   void _say(String message) {
-    if (!isClosed) emit(state.copyWith(running: false, message: message));
+    final cubits = _audience;
+    _end();
+    for (final c in cubits) {
+      c._show(c.state.copyWith(running: false, message: message));
+    }
+  }
+
+  /// Marks the start of a test of this cubit; [cancel] stops it.
+  void _begin([SpeedCancel? cancel]) {
+    final run = _own = _Run(cancel)..cubits.add(this);
+    _runs[_host] = run;
+  }
+
+  void _end() {
+    final run = _own;
+    if (run == null) return;
+    _own = null;
+    if (identical(_runs[_host], run)) _runs[_host] = null;
   }
 
   /// Shows what is being measured. The screen may close the cubit during
   /// a test: the test then goes on and its real result is still recorded.
   void _phase(String phase) {
-    if (!isClosed) emit(state.copyWith(running: true, phase: phase));
+    _own?.phase = phase;
+    for (final c in _audience) {
+      c._show(c.state.copyWith(running: true, phase: phase));
+    }
   }
 
   /// Error that prevents any test now, or null.
   String? _refusal() {
     final s = _host.state;
     if (s.demo) return demoRefusal;
-    if (s.busy != null || state.running) return 'Une autre tâche est en cours.';
+    if (s.busy != null || state.running || hostRunning) {
+      return 'Une autre tâche est en cours.';
+    }
     return null;
   }
 
@@ -115,6 +184,7 @@ class SpeedTestCubit extends Cubit<SpeedTestState> {
       _say('Adresse invalide : $ip');
       return null;
     }
+    _begin();
     _phase('Latence vers $label…');
     Measurement m;
     final id = _deviceId(ip);
@@ -165,6 +235,7 @@ class SpeedTestCubit extends Cubit<SpeedTestState> {
       _say('Port invalide : de 1024 à 65535.');
       return null;
     }
+    _begin();
     _phase('Recherche d’iperf3…');
     if (!await _engine.hasIperf3()) {
       _say('iperf3 n’est pas installé sur cette machine.');
@@ -253,7 +324,8 @@ class SpeedTestCubit extends Cubit<SpeedTestState> {
     final base = Uri.parse(baseText);
     final server = base.host;
     final p = s.profile;
-    final cancel = _cancel = SpeedCancel();
+    final cancel = SpeedCancel();
+    _begin(cancel);
     var used = 0;
     double? idle;
     double? jitter;
@@ -269,7 +341,7 @@ class SpeedTestCubit extends Cubit<SpeedTestState> {
       LinkStats st;
       try {
         st = computeLinkStats(
-          await _engine.pingSamples(pingHost, count: p.pings),
+          await _engine.pingSamples(pingHost, count: p.pings, cancel: cancel),
         );
       } on Object {
         st = const LinkStats(sent: 0, received: 0);
@@ -295,24 +367,37 @@ class SpeedTestCubit extends Cubit<SpeedTestState> {
       final loadedPing =
           (httpPing
                   ? _engine.httpLatency(base, count: loadCount, cancel: cancel)
-                  : _engine.pingSamples(pingHost, count: loadCount))
+                  : _engine.pingSamples(
+                      pingHost,
+                      count: loadCount,
+                      cancel: cancel,
+                    ))
               .then<List<double?>>(
                 (v) => v,
                 onError: (Object _) => <double?>[],
               );
-      final dl = await _engine.download(
-        base,
-        bytes: p.bytes,
-        streams: s.streams,
-        maxDuration: Duration(seconds: p.seconds),
-        cancel: cancel,
-      );
+      final HttpTransfer dl;
+      try {
+        dl = await _engine.download(
+          base,
+          bytes: p.bytes,
+          streams: s.streams,
+          maxDuration: Duration(seconds: p.seconds),
+          cancel: cancel,
+        );
+      } on SpeedTestException catch (e) {
+        used += e.bytes;
+        rethrow;
+      }
       used += dl.bytes;
       down = dl.kbps;
       try {
-        loaded = computeLinkStats(
-          await loadedPing.timeout(Duration(seconds: p.seconds + 15)),
-        ).avgMs;
+        // « Arrêter » does not wait for the pings under load.
+        final samples = await Future.any([
+          loadedPing.timeout(Duration(seconds: p.seconds + 15)),
+          cancel.whenCancelled.then((_) => <double?>[]),
+        ]);
+        loaded = computeLinkStats(samples).avgMs;
       } on Object {
         loaded = null;
       }
@@ -320,20 +405,24 @@ class SpeedTestCubit extends Cubit<SpeedTestState> {
       if (cancel.isCancelled) throw const SpeedTestException('Test arrêté.');
 
       _phase('Envoi vers $server…');
-      final ul = await _engine.upload(
-        base,
-        bytes: p.bytes,
-        streams: s.streams,
-        maxDuration: Duration(seconds: p.seconds),
-        cancel: cancel,
-      );
+      final HttpTransfer ul;
+      try {
+        ul = await _engine.upload(
+          base,
+          bytes: p.bytes,
+          streams: s.streams,
+          maxDuration: Duration(seconds: p.seconds),
+          cancel: cancel,
+        );
+      } on SpeedTestException catch (e) {
+        used += e.bytes;
+        rethrow;
+      }
       used += ul.bytes;
       up = ul.kbps;
       if (cancel.isCancelled) error = 'Test arrêté.';
     } on Object catch (e) {
       error = '$e';
-    } finally {
-      if (identical(_cancel, cancel)) _cancel = null;
     }
     final bloat = bufferbloatOf(idle, loaded);
     final m = Measurement(
@@ -359,7 +448,7 @@ class SpeedTestCubit extends Cubit<SpeedTestState> {
         if (bloat != null) 'Hausse sous charge': bloat.label,
       },
     );
-    return _record(m);
+    return await _record(m);
   }
 
   String? _deviceId(String ip) =>
@@ -380,13 +469,19 @@ class SpeedTestCubit extends Cubit<SpeedTestState> {
   );
 
   Future<Measurement?> _record(Measurement m) async {
-    final saved = await _host.addMeasurement(m);
-    if (!isClosed) {
-      emit(
+    final cubits = _audience;
+    final Measurement saved;
+    try {
+      saved = await _host.addMeasurement(m);
+    } finally {
+      _end();
+    }
+    for (final c in cubits) {
+      c._show(
         SpeedTestState(
           last: saved,
           message: saved.error,
-          hasIperf3: state.hasIperf3,
+          hasIperf3: c.state.hasIperf3,
         ),
       );
     }

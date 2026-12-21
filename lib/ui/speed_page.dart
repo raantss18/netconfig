@@ -34,8 +34,16 @@ String _date(DateTime t) {
 }
 
 /// One line of results of [m], e.g. « ↓ 902 Mbit/s · ↑ 871 Mbit/s ».
+/// A test that failed partway shows what was measured before its error.
 String measurementSummary(Measurement m) {
-  if (m.error != null) return 'Échec : ${m.error}';
+  final values = measurementValues(m);
+  if (m.error == null) return values;
+  if (values.isEmpty) return 'Échec : ${m.error}';
+  return '$values · Échec : ${m.error}';
+}
+
+/// The measured values of [m] alone, error left out ('' when none).
+String measurementValues(Measurement m) {
   return [
     if (m.downKbps != null) '↓ ${formatKbps(m.downKbps)}',
     if (m.upKbps != null) '↑ ${formatKbps(m.upKbps)}',
@@ -358,8 +366,13 @@ class InternetResult extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (!m.failed)
-            Text(measurementSummary(m), style: t.textTheme.titleSmall),
+          // A failure keeps what was measured before it.
+          if (measurementValues(m).isNotEmpty)
+            Text(
+              measurementValues(m),
+              key: const ValueKey('speed-internet-values'),
+              style: t.textTheme.titleSmall,
+            ),
           if (m.bytesUsed != null)
             Text(
               'Volume échangé : ${(m.bytesUsed! / 1e6).toStringAsFixed(1)} Mo',
@@ -872,7 +885,9 @@ class SpeedHistoryChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final points = measurements.reversed.where((m) => !m.failed).toList();
+    final points = measurements.reversed
+        .where((m) => m.downKbps != null || m.latencyMs != null)
+        .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -919,7 +934,7 @@ class _SpeedHistoryPainter extends CustomPainter {
     required this.grid,
   });
 
-  /// Oldest first, failures left out.
+  /// Oldest first; failures without any rate or latency left out.
   final List<Measurement> points;
   final Color rate;
   final Color latency;
