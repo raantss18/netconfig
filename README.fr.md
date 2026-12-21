@@ -30,6 +30,7 @@ Rendez l'AppImage exécutable (`chmod +x`) puis lancez-la. Sommes de contrôle :
 - **Connecteurs** — MikroTik RouterOS 7 (REST), passerelle Linux / OpenWrt (nftables + tc, en local ou
   par SSH), TP-Link Omada et Ubiquiti airOS (lecture), interface web pour le reste.
 - **Outils** — ping, traceroute sans root, ports, nmap.
+- **Mise à jour intégrée** — mises à jour signées et vérifiées pour l'APK et l'AppImage ; désactivable.
 
 ## État
 

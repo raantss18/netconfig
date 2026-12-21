@@ -5,6 +5,21 @@ version indiquée dans `pubspec.yaml`.
 
 ## [Non publié]
 
+## [0.1.1] — 2026-12-21
+
+netconfig se met à jour tout seul.
+
+- Au démarrage, une fois par jour, l'application regarde si une nouvelle version est publiée et
+  l'annonce par un bandeau. Un bouton la télécharge et l'installe : Android ouvre son installateur,
+  sous Linux l'AppImage est remplacée puis relancée.
+- Rien n'est installé sans vérification : la description de la version est signée, et le fichier
+  téléchargé doit correspondre à l'empreinte qu'elle contient.
+- « À propos et mises à jour » (bouton ⓘ) : version installée, recherche manuelle, et un interrupteur
+  pour désactiver la recherche automatique.
+
+À savoir : la version 0.1.0 ne contient pas cette fonction, il faut installer la 0.1.1 à la main une
+dernière fois. L'installation sur Android n'a pas encore été essayée sur un téléphone.
+
 ## [0.1.0] — 2026-12-20
 
 Première version de netconfig, pour Linux (AppImage) et Android (APK arm64).

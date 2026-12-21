@@ -5,7 +5,8 @@ Application Flutter (Linux + Android) de gestion locale du réseau. Voir `README
 
 ## Règles
 
-1. **Local d'abord** : aucune télémétrie, aucun compte, aucun serveur.
+1. **Local d'abord** : aucune télémétrie, aucun compte, aucun serveur. Seul appel extérieur : la
+   recherche de mise à jour (désactivable).
 2. **Sécurité** : aucune commande construite à partir de texte saisi ou reçu du réseau ; arguments
    en liste, entrées validées (`isValidTarget`, `ShaperPlan.isValidIface`, `Cidr`), aperçu avant
    toute écriture sur un équipement. Toute limite nouvelle s'écrit dans `SECURITY.md`. Chaque règle
@@ -16,8 +17,13 @@ Application Flutter (Linux + Android) de gestion locale du réseau. Voir `README
 5. **Versions** : X.Y.Z, chaque chiffre de 0 à 9 (0.1.9 → 0.2.0), via `tool/version_suivante.py` ;
    tag `app-vX.Y.Z`. Le site ne cite jamais de numéro : il pointe vers
    `releases/latest/download/netconfig-arm64-v8a.apk` et `…/netconfig-x86_64.AppImage`.
-6. **Demandes d'Antsa** : les noter dans `docs/TODO.md`, section « Demandes en attente ».
-7. Interface en français ; README en anglais, français et malgache.
+   La version est écrite à deux endroits, vérifiés par un test : `pubspec.yaml` (`X.Y.Z+XYZ`) et
+   `lib/core/version.dart`.
+6. **Mise à jour intégrée** (`lib/update/updater.dart`) : le format de `release.json` ne change
+   jamais, toute version doit savoir lire la dernière ; rien de non signé n'est installé. Chaque
+   release publie `release.json` et `release.json.sig` (clé `release-keys/ed25519.pem`).
+7. **Demandes d'Antsa** : les noter dans `docs/TODO.md`, section « Demandes en attente ».
+8. Interface en français ; README en anglais, français et malgache.
 
 ## Commandes
 
@@ -26,7 +32,7 @@ flutter analyze
 flutter build linux --release -t lib/main_production.dart
 tool/build_apk.sh
 dart run tool/probe.dart          # couche réseau, au terminal
-tool/release.sh && tool/publish.sh
+tool/release.sh "notes fr" "notes en" && tool/publish.sh
 ```
 
 Les tests et la création de projet passent par les outils MCP very_good_cli (un hook bloque

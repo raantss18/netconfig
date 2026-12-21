@@ -1,16 +1,21 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:netconfig/app/net_cubit.dart';
 import 'package:netconfig/core/store.dart';
 import 'package:netconfig/ui/shell.dart';
+import 'package:netconfig/update/updater.dart';
 
 class App extends StatelessWidget {
-  const App({this.store, super.key});
+  const App({this.store, this.cacheDir, super.key});
 
   /// Null in tests: nothing is read from or written to disk.
   final Store? store;
+
+  /// Where a downloaded update is kept before installation.
+  final Directory? cacheDir;
 
   static const _seed = Color(0xFF0E7C7B);
 
@@ -37,12 +42,24 @@ class App extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (_) {
-        final cubit = NetCubit(store);
-        unawaited(cubit.init());
-        return cubit;
-      },
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider(
+          create: (_) {
+            final cubit = NetCubit(store);
+            unawaited(cubit.init());
+            return cubit;
+          },
+        ),
+        BlocProvider(
+          create: (_) {
+            final cubit = UpdateCubit(dataDir: store?.dir, cacheDir: cacheDir);
+            // Tests run without a store and never reach the network.
+            if (store != null) unawaited(cubit.start());
+            return cubit;
+          },
+        ),
+      ],
       child: MaterialApp(
         title: 'netconfig',
         debugShowCheckedModeBanner: false,

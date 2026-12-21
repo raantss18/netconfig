@@ -29,6 +29,7 @@ Make the AppImage executable (`chmod +x`) and run it. Checksums: [SHA256SUMS.txt
 - **Connectors** — MikroTik RouterOS 7 (REST), Linux / OpenWrt gateway (nftables + tc, local or SSH),
   TP-Link Omada and Ubiquiti airOS (read-only), plain web interface for the rest.
 - **Tools** — ping, rootless traceroute, port scan, nmap presets.
+- **Updates itself** — signed, verified updates for the APK and the AppImage; can be turned off.
 
 ## Status
 
@@ -43,7 +44,7 @@ flutter pub get
 flutter build linux --release -t lib/main_production.dart   # Linux bundle
 tool/build_appimage.sh                                      # AppImage (needs appimagetool)
 tool/build_apk.sh                                           # Android APK
-tool/release.sh && tool/publish.sh                          # release (docs/RELEASING.md)
+tool/release.sh "fr" "en" && tool/publish.sh                          # release (docs/RELEASING.md)
 dart run tool/probe.dart                                    # check the network layer from a terminal
 ```
 

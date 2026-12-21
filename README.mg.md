@@ -31,6 +31,7 @@ Ataovy azo alefa ny AppImage (`chmod +x`) dia sokafy. Fanamarinana : [SHA256SUMS
 - **Mpampifandray** — MikroTik RouterOS 7, Linux / OpenWrt (nftables + tc), TP-Link Omada sy
   Ubiquiti airOS (famakiana ihany), ary pejy web ho an'ny hafa.
 - **Fitaovana** — ping, traceroute tsy mila root, ports, nmap.
+- **Fanavaozana ho azy** — voasonia sy voamarina ny dika vaovao ho an'ny APK sy AppImage ; azo vonoina.
 
 ## Toe-javatra
 

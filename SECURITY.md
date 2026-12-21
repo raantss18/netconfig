@@ -6,7 +6,14 @@ commandes en root. Voici ce qui est fait, et ce qui ne l'est pas encore.
 ## Mesures en place
 
 - **Local uniquement.** Aucune télémétrie, aucun compte, aucun serveur. L'application ne contacte que
-  les adresses que vous scannez et les équipements que vous configurez.
+  les adresses que vous scannez et les équipements que vous configurez. Seule exception : la recherche
+  de mise à jour, qui lit un fichier sur GitHub une fois par jour sans rien envoyer d'autre, et que
+  vous pouvez désactiver dans « À propos et mises à jour ».
+- **Mises à jour vérifiées.** La description d'une version (`release.json`) est signée en Ed25519 ;
+  la clé publique est dans l'application. Le paquet téléchargé (taille et SHA-256) doit correspondre à
+  cette description signée, sinon il est supprimé. Seules des adresses `https://github.com` sont
+  acceptées. Sur Android, le système exige en plus la même clé de signature que l'application
+  installée. Rien n'est installé sans votre accord.
 - **Pas d'injection de commandes.** Les outils externes (`ping`, `nmap`, `ip`) sont lancés avec une
   liste d'arguments, jamais via un shell. Les cibles sont validées (pas d'option `-…`, pas de
   métacaractères). Le script de limitation exécuté en root n'est construit qu'à partir de valeurs
@@ -33,6 +40,8 @@ commandes en root. Voici ce qui est fait, et ce qui ne l'est pas encore.
 - « Accepter un certificat auto-signé » désactive la vérification d'identité pour cet équipement :
   à réserver à un réseau de confiance.
 - Le connecteur SSH s'authentifie par mot de passe et attend un compte root (OpenWrt).
+- Une AppImage placée dans un dossier où vous ne pouvez pas écrire ne peut pas se remplacer : la
+  nouvelle version est alors proposée en téléchargement.
 - Ne scannez que des réseaux que vous administrez.
 
 ## Signaler une faille

@@ -1,6 +1,6 @@
 name: netconfig
 description: Gestion locale du reseau - arborescence, sous-reseaux, quotas, debits et couts.
-version: 0.1.0+10
+version: 0.1.1+11
 publish_to: none
 
 environment:
@@ -9,6 +9,8 @@ environment:
 
 dependencies:
   bloc: ^9.2.1
+  crypto: ^3.0.8
+  cryptography: ^2.9.0
   dartssh2: ^4.5.0
   flutter:
     sdk: flutter

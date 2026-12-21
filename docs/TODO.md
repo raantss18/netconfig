@@ -77,6 +77,8 @@ Légende : `[x]` fait · `[ ]` à faire · **(M)** nécessite du matériel pour 
 - [ ] Traductions anglais et malgache de l'interface
 - [x] AppImage et APK publiés dans les Releases GitHub, liens « dernière version » sur le site
 - [ ] Flatpak, `install.sh`, APK armeabi-v7a pour les anciens téléphones
-- [ ] Vérification de mise à jour dans l'application (`release.json` signé, comme les autres projets)
+- [x] Mise à jour automatique intégrée (`release.json` signé, comme les autres projets)
+- [ ] Essayer l'installation de la mise à jour sur un téléphone Android **(M)**
+- [ ] « Quoi de neuf » affiché après une mise à jour
 - [ ] Icône d'application (Linux + Android) à partir de `docs/logo.svg`
 - [ ] Intégration continue : analyse, tests, builds

@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:netconfig/app/net_cubit.dart';
 import 'package:netconfig/ui/shell.dart';
+import 'package:netconfig/update/updater.dart';
 
 const _enabled = bool.fromEnvironment('SHOTS');
 
@@ -44,8 +45,13 @@ void main() {
     final cubit = NetCubit(null)..enterDemo();
     addTearDown(cubit.close);
     await tester.pumpWidget(
-      BlocProvider.value(
-        value: cubit,
+      MultiBlocProvider(
+        providers: [
+          BlocProvider.value(value: cubit),
+          BlocProvider(
+            create: (_) => UpdateCubit(dataDir: null, cacheDir: null),
+          ),
+        ],
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: ThemeData(

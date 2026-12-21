@@ -8,6 +8,7 @@ import 'package:netconfig/ui/connectors_page.dart';
 import 'package:netconfig/ui/subnets_page.dart';
 import 'package:netconfig/ui/tools_page.dart';
 import 'package:netconfig/ui/tree_page.dart';
+import 'package:netconfig/ui/update_ui.dart';
 import 'package:netconfig/ui/usage_page.dart';
 
 class Shell extends StatefulWidget {
@@ -59,6 +60,7 @@ class _ShellState extends State<Shell> {
                   ),
                 ],
               ),
+            const UpdateBanner(),
             if (s.busy != null) ...[
               LinearProgressIndicator(value: s.progress),
               Padding(
@@ -89,6 +91,19 @@ class _ShellState extends State<Shell> {
                     Icons.hub,
                     size: 30,
                     color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+                trailing: Expanded(
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: IconButton(
+                        tooltip: 'À propos et mises à jour',
+                        icon: const Icon(Icons.info_outline),
+                        onPressed: () => AboutSheet.show(context),
+                      ),
+                    ),
                   ),
                 ),
                 destinations: [
@@ -168,7 +183,21 @@ class PageFrame extends StatelessWidget {
                     ),
                 ],
               ),
-              Wrap(spacing: 8, runSpacing: 8, children: actions),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  ...actions,
+                  // The navigation rail carries this button on wide screens.
+                  if (MediaQuery.sizeOf(context).width < 760)
+                    IconButton(
+                      tooltip: 'À propos et mises à jour',
+                      icon: const Icon(Icons.info_outline),
+                      onPressed: () => AboutSheet.show(context),
+                    ),
+                ],
+              ),
             ],
           ),
         ),
