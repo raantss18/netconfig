@@ -11,12 +11,14 @@ import 'package:netconfig/app/speed_page_cubit.dart';
 import 'package:netconfig/core/models.dart';
 import 'package:netconfig/core/speed.dart';
 import 'package:netconfig/net/net_tools.dart';
+import 'package:netconfig/net/speed_tools.dart';
 import 'package:netconfig/ui/common.dart';
 
 const _demoText = 'Indisponible en démonstration';
 
 enum _Source {
   gateway('Passerelle (latence)', Icons.router_outlined),
+  internet('Cette machine → Internet', Icons.public),
   browser('Autre appareil (navigateur)', Icons.phone_android),
   iperf('Entre deux points (iperf3)', Icons.compare_arrows);
 
@@ -38,6 +40,7 @@ String measurementSummary(Measurement m) {
     if (m.downKbps != null) '↓ ${formatKbps(m.downKbps)}',
     if (m.upKbps != null) '↑ ${formatKbps(m.upKbps)}',
     if (m.latencyMs != null) 'latence ${formatMs(m.latencyMs)}',
+    if (m.loadedLatencyMs != null) 'sous charge ${formatMs(m.loadedLatencyMs)}',
     if (m.jitterMs != null) 'gigue ${formatMs(m.jitterMs)}',
     if (m.lossPct != null && m.lossPct! > 0)
       'perte ${m.lossPct!.toStringAsFixed(0)} %',
@@ -48,12 +51,15 @@ String measurementSummary(Measurement m) {
 
 /// « Débit » segment of the Tools tab: sources, then the history.
 class SpeedTestPanel extends StatelessWidget {
-  const SpeedTestPanel({super.key});
+  const SpeedTestPanel({super.key, this.engine});
+
+  /// Replaces the system tools (tests only).
+  final SpeedEngine? engine;
 
   @override
   Widget build(BuildContext context) => BlocProvider(
     create: (c) {
-      final cubit = SpeedTestCubit(c.read<NetCubit>());
+      final cubit = SpeedTestCubit(c.read<NetCubit>(), engine: engine);
       unawaited(cubit.init());
       return cubit;
     },
@@ -143,6 +149,7 @@ class _SpeedPanelBodyState extends State<_SpeedPanelBody> {
               runButton(() => unawaited(cubit.runGateway())),
             ],
           ),
+          _Source.internet => const InternetSpeedSection(),
           _Source.iperf => Row(
             children: [
               Expanded(
@@ -199,8 +206,417 @@ class _SpeedPanelBodyState extends State<_SpeedPanelBody> {
           const SizedBox(height: 10),
           Text(speed.message!, style: TextStyle(color: t.colorScheme.error)),
         ],
+        if (!speed.running &&
+            source == _Source.internet &&
+            speed.last?.server != null)
+          InternetResult(m: speed.last!),
         const SizedBox(height: 18),
         const MeasurementHistory(),
+      ],
+    );
+  }
+}
+
+// --------------------------------------------------------- Internet ----
+
+String _mb(int bytes) => '${(bytes / 1e6).round()} Mo';
+
+/// « Cette machine → Internet »: the hosts and volume shown before every
+/// test, the profile, the settings, and Lancer / Arrêter. The first run
+/// asks for the agreement ([SpeedConsentDialog]); nothing is sent before.
+class InternetSpeedSection extends StatelessWidget {
+  const InternetSpeedSection({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final net = context.watch<NetCubit>().state;
+    final speed = context.watch<SpeedTestCubit>().state;
+    final s = net.data.speed;
+    final t = Theme.of(context);
+    final muted = t.textTheme.bodySmall?.copyWith(
+      color: t.colorScheme.onSurfaceVariant,
+    );
+    final canRun = !net.demo && net.busy == null && !speed.running;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Card(
+          key: const ValueKey('speed-internet-notice'),
+          margin: EdgeInsets.zero,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.public, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Ce test sort du réseau local',
+                        style: t.textTheme.titleSmall,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Serveur de test : ${s.serverHost} · ping : '
+                  '${s.effectivePingHost} · jusqu’à '
+                  '${_mb(s.internetBytesEstimate)} échangés '
+                  '(profil ${s.profile.label}).',
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  s.consented
+                      ? 'Accord donné. Ces hôtes voient votre adresse IP '
+                            'publique, l’heure et le volume du test.'
+                      : 'Votre accord sera demandé au premier lancement.',
+                  style: muted,
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            DropdownButton<SpeedProfile>(
+              key: const ValueKey('speed-internet-profile'),
+              value: s.profile,
+              items: [
+                for (final p in SpeedProfile.values)
+                  DropdownMenuItem(
+                    value: p,
+                    child: Text('${p.label} (${_mb(p.bytes * 2)})'),
+                  ),
+              ],
+              onChanged: net.demo || speed.running
+                  ? null
+                  : (p) => unawaited(
+                      context.read<NetCubit>().saveSpeedSettings(
+                        s.copyWith(profile: p),
+                      ),
+                    ),
+            ),
+            if (speed.running)
+              FilledButton.tonalIcon(
+                key: const ValueKey('speed-internet-stop'),
+                onPressed: context.read<SpeedTestCubit>().cancel,
+                icon: const Icon(Icons.stop),
+                label: const Text('Arrêter'),
+              )
+            else
+              FilledButton.icon(
+                key: const ValueKey('speed-run'),
+                onPressed: canRun ? () => unawaited(_run(context)) : null,
+                icon: const Icon(Icons.play_arrow),
+                label: const Text('Lancer'),
+              ),
+            TextButton.icon(
+              key: const ValueKey('speed-internet-settings'),
+              onPressed: net.demo || speed.running
+                  ? null
+                  : () => unawaited(SpeedSettingsDialog.show(context)),
+              icon: const Icon(Icons.tune),
+              label: const Text('Réglages'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  static Future<void> _run(BuildContext context) async {
+    final net = context.read<NetCubit>();
+    final cubit = context.read<SpeedTestCubit>();
+    final s = net.state.data.speed;
+    if (!s.consented) {
+      final ok = await SpeedConsentDialog.show(context, s);
+      if (!ok) return;
+      await net.saveSpeedSettings(s.copyWith(consented: true));
+    }
+    await cubit.runInternet();
+  }
+}
+
+/// Result of the last test towards Internet, with the bufferbloat alert.
+class InternetResult extends StatelessWidget {
+  const InternetResult({required this.m, super.key});
+  final Measurement m;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final bloat = bufferbloatOf(m.latencyMs, m.loadedLatencyMs);
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!m.failed)
+            Text(measurementSummary(m), style: t.textTheme.titleSmall),
+          if (m.bytesUsed != null)
+            Text(
+              'Volume échangé : ${(m.bytesUsed! / 1e6).toStringAsFixed(1)} Mo',
+              style: t.textTheme.bodySmall,
+            ),
+          if (bloat == Bufferbloat.moderate || bloat == Bufferbloat.high)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
+                key: const ValueKey('speed-bufferbloat'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.warning_amber,
+                    size: 18,
+                    color: bloat == Bufferbloat.high
+                        ? t.colorScheme.error
+                        : t.colorScheme.tertiary,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Latence sous charge : ${formatMs(m.loadedLatencyMs)} '
+                      'contre ${formatMs(m.latencyMs)} au repos (hausse '
+                      '${bloat!.label}). Les files d’attente du modem ou du '
+                      'routeur se remplissent pendant les transferts '
+                      '(bufferbloat) : appels et jeux en souffrent. Une '
+                      'limitation un peu sous le débit mesuré (SQM, '
+                      'fq_codel, cake) l’atténue.',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The agreement asked once before the first test towards Internet.
+/// Names the test server and the pinged host, and what they receive.
+class SpeedConsentDialog extends StatelessWidget {
+  const SpeedConsentDialog({required this.settings, super.key});
+  final SpeedSettings settings;
+
+  /// True when the user accepted.
+  static Future<bool> show(BuildContext context, SpeedSettings s) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => SpeedConsentDialog(settings: s),
+    );
+    return ok ?? false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = settings;
+    final server = s.serverHost;
+    final cloudflare = s.base.isEmpty ? ' (Cloudflare)' : '';
+    return AlertDialog(
+      key: const ValueKey('speed-consent'),
+      title: const Text('Tester le débit vers Internet ?'),
+      content: SizedBox(
+        width: 560,
+        child: SingleChildScrollView(
+          child: Text(
+            'Ce test est le seul de netconfig qui contacte des hôtes sur '
+            'Internet, et seulement quand vous appuyez sur « Lancer ».\n\n'
+            '• $server$cloudflare, serveur de test : reçoit votre adresse IP '
+            'publique, l’heure, le trafic de test (jusqu’à '
+            '${_mb(s.internetBytesEstimate)} par test avec le profil '
+            '${s.profile.label}) et le nom de programme « netconfig ».\n'
+            '• ${s.effectivePingHost}, hôte de ping : reçoit des pings '
+            '(paquets ICMP) depuis votre adresse IP publique. S’ils restent '
+            'sans réponse, la latence est mesurée par de petites requêtes '
+            'vers $server.\n\n'
+            'Rien d’autre n’est envoyé : ni identifiant, ni nom d’appareil, '
+            'ni donnée de votre réseau. Sur une connexion facturée au '
+            'volume, choisissez le profil Léger. Vous pouvez retirer cet '
+            'accord ou changer de serveur dans « Réglages ».',
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: const ValueKey('speed-consent-refuse'),
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Refuser'),
+        ),
+        FilledButton(
+          key: const ValueKey('speed-consent-accept'),
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Accepter et lancer'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Error of a test server address typed in the settings, or null.
+String? speedBaseError(String text) {
+  if (text.isEmpty || isValidSpeedBase(text)) return null;
+  return 'Adresse https://… terminée par « / », sans identifiant ni '
+      'requête (http:// seulement vers une adresse privée).';
+}
+
+/// Error of a ping host typed in the settings, or null.
+String? pingHostError(String text) {
+  if (text.isEmpty || isValidPingHost(text)) return null;
+  return 'Adresse IPv4 en chiffres attendue (ex. 1.1.1.1).';
+}
+
+/// Server and ping host of the test towards Internet, and the agreement.
+/// Changing a host withdraws the agreement: it is asked again, naming the
+/// new hosts.
+class SpeedSettingsDialog extends StatefulWidget {
+  const SpeedSettingsDialog({super.key});
+
+  static Future<void> show(BuildContext context) => showDialog<void>(
+    context: context,
+    builder: (_) => BlocProvider.value(
+      value: context.read<NetCubit>(),
+      child: const SpeedSettingsDialog(),
+    ),
+  );
+
+  @override
+  State<SpeedSettingsDialog> createState() => _SpeedSettingsDialogState();
+}
+
+class _SpeedSettingsDialogState extends State<SpeedSettingsDialog> {
+  late final SpeedSettings _initial;
+  late final TextEditingController _base;
+  late final TextEditingController _ping;
+  late bool _consented;
+
+  @override
+  void initState() {
+    super.initState();
+    _initial = context.read<NetCubit>().state.data.speed;
+    _base = TextEditingController(text: _initial.base);
+    _ping = TextEditingController(text: _initial.pingHost);
+    _consented = _initial.consented;
+  }
+
+  @override
+  void dispose() {
+    _base.dispose();
+    _ping.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final base = _base.text.trim();
+    final ping = _ping.text.trim();
+    final baseError = speedBaseError(base);
+    final pingError = pingHostError(ping);
+    final changed = base != _initial.base || ping != _initial.pingHost;
+    return AlertDialog(
+      title: const Text('Test vers Internet : réglages'),
+      content: SizedBox(
+        width: 520,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                key: const ValueKey('speed-settings-base'),
+                controller: _base,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  labelText: 'Serveur de test (vide : Cloudflare)',
+                  hintText: defaultSpeedBase,
+                  helperText: 'Doit répondre à __down?bytes=N et __up.',
+                  errorText: baseError,
+                  errorMaxLines: 3,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                key: const ValueKey('speed-settings-ping'),
+                controller: _ping,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  labelText: 'Hôte de ping (vide : $defaultPingHost)',
+                  hintText: defaultPingHost,
+                  errorText: pingError,
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  key: const ValueKey('speed-settings-reset'),
+                  onPressed: () => setState(() {
+                    _base.clear();
+                    _ping.clear();
+                  }),
+                  child: const Text('Rétablir Cloudflare'),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _consented && !changed
+                          ? 'Accord donné pour ce serveur et cet hôte.'
+                          : 'Accord à demander au prochain test.',
+                      style: t.textTheme.bodySmall,
+                    ),
+                  ),
+                  if (_consented && !changed)
+                    TextButton(
+                      key: const ValueKey('speed-settings-revoke'),
+                      onPressed: () => setState(() => _consented = false),
+                      child: const Text('Retirer l’accord'),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Annuler'),
+        ),
+        FilledButton(
+          key: const ValueKey('speed-settings-save'),
+          onPressed: baseError != null || pingError != null
+              ? null
+              : () async {
+                  // Read at press time: the fields may have just changed.
+                  final b = _base.text.trim();
+                  final p = _ping.text.trim();
+                  if (speedBaseError(b) != null || pingHostError(p) != null) {
+                    return;
+                  }
+                  final same = b == _initial.base && p == _initial.pingHost;
+                  final net = context.read<NetCubit>();
+                  final current = net.state.data.speed;
+                  await net.saveSpeedSettings(
+                    current.copyWith(
+                      base: b,
+                      pingHost: p,
+                      consented: _consented && same,
+                    ),
+                  );
+                  if (context.mounted) Navigator.pop(context);
+                },
+          child: const Text('Enregistrer'),
+        ),
       ],
     );
   }
@@ -309,7 +725,9 @@ class _SpeedPagePanelState extends State<SpeedPagePanel> {
         candidates.where((c) => c.address == _address).firstOrNull ??
         candidates.firstOrNull;
     final minutes = _minutes ?? net.data.speed.pageMinutes;
-    final allowed = chosen == null ? const <Object>[] : cubit.allowedFor(chosen);
+    final allowed = chosen == null
+        ? const <Object>[]
+        : cubit.allowedFor(chosen);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -572,6 +990,7 @@ class MeasurementTile extends StatelessWidget {
   final Measurement m;
 
   IconData get _icon => switch (m.kind) {
+    MeasureKind.local when m.server != null => Icons.public,
     MeasureKind.local => Icons.network_ping,
     MeasureKind.router => Icons.router,
     MeasureKind.lan => Icons.compare_arrows,

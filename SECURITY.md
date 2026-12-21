@@ -9,7 +9,8 @@ commandes en root. Voici ce qui est fait, et ce qui ne l'est pas encore.
   locale, ouverte à la demande et pour un temps limité, est décrite plus bas). L'application ne contacte que
   les adresses que vous scannez et les équipements que vous configurez. Seule exception : la recherche
   de mise à jour, qui lit un fichier sur GitHub une fois par jour sans rien envoyer d'autre, et que
-  vous pouvez désactiver dans « À propos et mises à jour ».
+  vous pouvez désactiver dans « À propos et mises à jour » ; et le test de débit vers Internet,
+  lancé seulement à la main et après votre accord donné dans l'application (voir plus bas).
 - **Mises à jour vérifiées.** La description d'une version (`release.json`) est signée en Ed25519 ;
   la clé publique est dans l'application. Le paquet téléchargé (taille et SHA-256) doit correspondre à
   cette description signée, sinon il est supprimé. Seules des adresses `https://github.com` sont
@@ -60,7 +61,7 @@ commandes en root. Voici ce qui est fait, et ce qui ne l'est pas encore.
   (`messages.json`, 0600) garde 200 messages et 5000 résultats au plus ; un fichier illisible donne
   un journal vide sans toucher aux appareils ni aux connecteurs. En démo, rien n'est envoyé.
 
-- **Test de débit (local).** Aucun test ne contacte Internet : la latence vise la passerelle ou
+- **Test de débit (local).** Ces tests ne contactent pas Internet : la latence vise la passerelle ou
   un appareil du réseau, iperf3 un appareil du réseau. `ping` et `iperf3` reçoivent une liste
   d'arguments ; la cible doit être une adresse IPv4 écrite en chiffres, le port iperf3 entre 1024
   et 65535, la durée de 1 à 30 s, le nombre de flux de 1 à 8 ; iperf3 est arrêté s'il dépasse la
@@ -71,6 +72,21 @@ commandes en root. Voici ce qui est fait, et ce qui ne l'est pas encore.
   `[A-Za-z0-9._~/-]` terminé par `/`, en `https`, ou en `http` vers une adresse privée RFC 1918
   seulement (jamais 100.64/10 ni 169.254/16). L'historique garde 500 mesures, dont 100 au plus
   venant d'un navigateur ; une mesure illisible dans `state.json` est ignorée sans toucher au reste.
+- **Test de débit vers Internet (Outils → Débit → Cette machine → Internet).** C'est le second
+  appel extérieur, et il n'a lieu que lorsque vous appuyez sur « Lancer ». Au premier lancement,
+  une boîte d'accord nomme le serveur de test (`speed.cloudflare.com` par défaut, Cloudflare) et
+  l'hôte de ping (`1.1.1.1` par défaut), et dit ce qu'ils reçoivent : votre adresse IP publique,
+  l'heure, le trafic de test (au plus deux fois le volume du profil : 20, 50 ou 200 Mo) et le
+  User-Agent `netconfig` ; aucun identifiant, nom d'appareil ni donnée du réseau. Tant que l'accord
+  n'est pas enregistré (`consented` dans `state.json`), aucun paquet n'est envoyé ; un refus ne lance
+  rien. Un encart rappelle les deux hôtes et le volume avant chaque test. L'accord se retire dans
+  « Réglages », et changer de serveur ou d'hôte de ping le retire aussi : il est redemandé en
+  nommant les nouveaux hôtes. Le serveur saisi suit les règles de l'adresse de serveur de test
+  ci-dessus (`https`, ou `http` vers une adresse privée seulement) ; l'hôte de ping doit être une
+  adresse IPv4 écrite en chiffres (sans zéro en tête, hors 0/8, 127/8, 169.254/16 et 224/3 et
+  au-delà), jamais un nom, et passe à `ping` comme dernier argument d'une liste. Si le ping reste
+  sans réponse, la latence est mesurée par de petites requêtes `__down?bytes=0` au même serveur. Le
+  test peut être arrêté ; une erreur garde ce qui a été mesuré. Rien n'est lancé en démonstration.
 - **Page de test locale (port d'écoute temporaire).** C'est la seule fois où netconfig écoute sur
   le réseau, et seulement à votre demande (Outils → Débit → Autre appareil). Ce n'est pas un
   serveur distant : la page s'ouvre sur UNE adresse privée de cette machine (interfaces `docker*`,

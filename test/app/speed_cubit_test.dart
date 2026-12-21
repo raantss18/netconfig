@@ -34,6 +34,14 @@ class _Engine implements SpeedEngine {
   final bool portOpen;
   final calls = <String>[];
 
+  /// Answers of the successive pingSamples calls (the last one repeats).
+  List<List<double?>> pings = [
+    [1.0, 2.0, null, 3.0],
+  ];
+  int _ping = 0;
+  List<double?> http = [20.0, 22.0];
+  SpeedTestException? uploadError;
+
   /// When set, the matching call waits for it.
   Completer<void>? probeGate;
   Completer<void>? iperfGate;
@@ -41,7 +49,7 @@ class _Engine implements SpeedEngine {
   @override
   Future<List<double?>> pingSamples(String host, {int count = 20}) async {
     calls.add('ping $host');
-    return [1.0, 2.0, null, 3.0];
+    return pings[_ping++ < pings.length ? _ping - 1 : pings.length - 1];
   }
 
   @override
@@ -77,7 +85,10 @@ class _Engine implements SpeedEngine {
     int streams = 4,
     Duration maxDuration = const Duration(seconds: 10),
     SpeedCancel? cancel,
-  }) => throw UnimplementedError();
+  }) async {
+    calls.add('download $base');
+    return const HttpTransfer(bytes: 5000000, elapsed: Duration(seconds: 1));
+  }
 
   @override
   Future<HttpTransfer> upload(
@@ -86,7 +97,21 @@ class _Engine implements SpeedEngine {
     int streams = 4,
     Duration maxDuration = const Duration(seconds: 10),
     SpeedCancel? cancel,
-  }) => throw UnimplementedError();
+  }) async {
+    calls.add('upload $base');
+    if (uploadError != null) throw uploadError!;
+    return const HttpTransfer(bytes: 3000000, elapsed: Duration(seconds: 1));
+  }
+
+  @override
+  Future<List<double?>> httpLatency(
+    Uri base, {
+    int count = 10,
+    SpeedCancel? cancel,
+  }) async {
+    calls.add('http $base');
+    return http;
+  }
 }
 
 class _FakePage implements SpeedPageHandle {
@@ -224,6 +249,133 @@ void main() {
       expect(await c.runIperf('192.168.10.10', 5201), isNull);
       expect(c.state.message, contains('iperf3 -s'));
       expect(engine.calls.where((x) => x.startsWith('iperf')), isEmpty);
+      await c.close();
+    });
+  });
+
+  group('SpeedTestCubit.runInternet', () {
+    _Host consented() {
+      final h = _Host(_live());
+      h.state.data.speed = const SpeedSettings(consented: true);
+      return h;
+    }
+
+    test('without consent the engine is never called', () async {
+      final host = _Host(_live());
+      final engine = _Engine();
+      final c = SpeedTestCubit(host, engine: engine);
+      expect(await c.runInternet(), isNull);
+      expect(c.state.message, SpeedTestCubit.consentRefusal);
+      expect(engine.calls, isEmpty);
+      expect(host.added, isEmpty);
+      await c.close();
+    });
+
+    test('refused in the demo even with consent', () async {
+      final engine = _Engine();
+      final data = NetData()..speed = const SpeedSettings(consented: true);
+      final c = SpeedTestCubit(
+        _Host(NetState(data: data, demo: true)),
+        engine: engine,
+      );
+      expect(await c.runInternet(), isNull);
+      expect(c.state.message, SpeedTestCubit.demoRefusal);
+      expect(engine.calls, isEmpty);
+      await c.close();
+    });
+
+    test('latency → download → upload → done, then recorded', () async {
+      final host = consented();
+      final engine = _Engine()
+        ..pings = [
+          [10.0, 12.0],
+          [150.0, 170.0],
+        ];
+      final c = SpeedTestCubit(host, engine: engine);
+      final phases = <String>[];
+      final sub = c.stream.listen((s) {
+        if (s.running && phases.lastOrNull != s.phase) phases.add(s.phase!);
+      });
+      final m = await c.runInternet();
+      await Future<void>.delayed(Duration.zero);
+      await sub.cancel();
+      expect(phases, [
+        'Latence vers Internet (1.1.1.1)…',
+        'Réception depuis speed.cloudflare.com…',
+        'Envoi vers speed.cloudflare.com…',
+      ]);
+      expect(c.state.running, isFalse);
+      expect(c.state.last, m);
+      expect(engine.calls, [
+        'ping 1.1.1.1',
+        'ping 1.1.1.1',
+        'download https://speed.cloudflare.com/',
+        'upload https://speed.cloudflare.com/',
+      ]);
+      expect(host.added, [m]);
+      expect(m!.kind, MeasureKind.local);
+      expect(m.server, 'speed.cloudflare.com');
+      expect(m.bytesUsed, 5000000 + 3000000);
+      expect(m.downKbps, 40000);
+      expect(m.upKbps, 24000);
+      expect(m.latencyMs, 11);
+      expect(m.loadedLatencyMs, 160);
+      expect(m.error, isNull);
+      expect(m.details['Hausse sous charge'], Bufferbloat.high.label);
+      await c.close();
+    });
+
+    test('every ping lost: the latency falls back to HTTP', () async {
+      final host = consented();
+      final engine = _Engine()
+        ..pings = [
+          [null, null, null],
+        ];
+      final c = SpeedTestCubit(host, engine: engine);
+      final m = await c.runInternet();
+      expect(engine.calls, [
+        'ping 1.1.1.1',
+        'http https://speed.cloudflare.com/',
+        'http https://speed.cloudflare.com/',
+        'download https://speed.cloudflare.com/',
+        'upload https://speed.cloudflare.com/',
+      ]);
+      expect(m!.latencyMs, 21);
+      expect(m.lossPct, isNull);
+      expect(m.details['Latence'], 'HTTP (speed.cloudflare.com)');
+      expect(m.bytesUsed, greaterThan(8000000));
+      await c.close();
+    });
+
+    test('an error during the upload keeps a partial measurement', () async {
+      final host = consented();
+      final engine = _Engine()
+        ..uploadError = const SpeedTestException('Coupure.');
+      final c = SpeedTestCubit(host, engine: engine);
+      final m = await c.runInternet();
+      expect(m!.error, 'Coupure.');
+      expect(m.downKbps, 40000);
+      expect(m.upKbps, isNull);
+      expect(m.latencyMs, 2);
+      expect(m.bytesUsed, 5000000);
+      expect(host.added, [m]);
+      expect(c.state.message, 'Coupure.');
+      await c.close();
+    });
+
+    test('a custom server and ping host are used as set', () async {
+      final host = _Host(_live());
+      host.state.data.speed = const SpeedSettings(
+        base: 'https://speed.example.org/t/',
+        pingHost: '9.9.9.9',
+        consented: true,
+      );
+      final engine = _Engine();
+      final c = SpeedTestCubit(host, engine: engine);
+      final m = await c.runInternet();
+      expect(engine.calls.first, 'ping 9.9.9.9');
+      expect(engine.calls, contains('download https://speed.example.org/t/'));
+      expect(m!.server, 'speed.example.org');
       await c.close();
     });
   });

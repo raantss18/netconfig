@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:bloc/bloc.dart';
 import 'package:netconfig/app/net_cubit.dart';
@@ -42,8 +43,10 @@ class SpeedTestState {
   );
 }
 
-/// Runs one speed test at a time from this machine, for one screen. Only
-/// LAN traffic: pings to the gateway or a device, iperf3 to a device.
+/// Runs one speed test at a time from this machine, for one screen: pings
+/// to the gateway or a device, iperf3 to a device, and the test towards
+/// Internet ([runInternet]), which is refused until the user agreed to it
+/// in the application ([SpeedSettings.consented]).
 class SpeedTestCubit extends Cubit<SpeedTestState> {
   SpeedTestCubit(this._host, {SpeedEngine? engine})
     : _engine = engine ?? IoSpeedEngine(),
@@ -53,6 +56,14 @@ class SpeedTestCubit extends Cubit<SpeedTestState> {
   final SpeedEngine _engine;
 
   static const demoRefusal = 'Indisponible en démonstration.';
+  static const consentRefusal =
+      'Le test vers Internet attend votre accord : lancez-le depuis '
+      'Outils → Débit → Cette machine → Internet.';
+
+  SpeedCancel? _cancel;
+
+  /// Stops the running test towards Internet; what was measured is kept.
+  void cancel() => _cancel?.cancel();
 
   /// Looks for iperf3 (hidden source when absent).
   Future<void> init() async {
@@ -214,6 +225,141 @@ class SpeedTestCubit extends Cubit<SpeedTestState> {
       m = _failure(MeasureKind.lan, target, id, '$e');
     }
     return await _record(m);
+  }
+
+  /// Latency, download (with the latency under load), then upload between
+  /// this machine and the test server towards Internet. Nothing is sent
+  /// before [SpeedSettings.consented]. A failure during a phase records
+  /// what was measured before it, with the error.
+  Future<Measurement?> runInternet() async {
+    final refusal = _refusal();
+    if (refusal != null) {
+      _say(refusal);
+      return null;
+    }
+    final s = _settings;
+    if (!s.consented) {
+      _say(consentRefusal);
+      return null;
+    }
+    final baseText = s.effectiveBase;
+    final pingHost = s.effectivePingHost;
+    if (!isValidSpeedBase(baseText) ||
+        !isValidPingHost(pingHost) ||
+        !isValidSpeedHost(pingHost)) {
+      _say('Réglages du test vers Internet invalides.');
+      return null;
+    }
+    final base = Uri.parse(baseText);
+    final server = base.host;
+    final p = s.profile;
+    final cancel = _cancel = SpeedCancel();
+    var used = 0;
+    double? idle;
+    double? jitter;
+    double? loss;
+    double? loaded;
+    int? down;
+    int? up;
+    String? error;
+    var latencyTool = 'ping $pingHost';
+    var httpPing = false;
+    try {
+      _phase('Latence vers Internet ($pingHost)…');
+      LinkStats st;
+      try {
+        st = computeLinkStats(
+          await _engine.pingSamples(pingHost, count: p.pings),
+        );
+      } on Object {
+        st = const LinkStats(sent: 0, received: 0);
+      }
+      if (st.received == 0 && !cancel.isCancelled) {
+        // ICMP blocked or ping missing: time small HTTP requests instead.
+        httpPing = true;
+        latencyTool = 'HTTP ($server)';
+        _phase('Latence vers $server (HTTP)…');
+        st = computeLinkStats(
+          await _engine.httpLatency(base, count: p.pings, cancel: cancel),
+        );
+        used += (p.pings + 1) * 1000;
+      }
+      idle = st.avgMs;
+      jitter = st.jitterMs;
+      loss = st.lossPct;
+      if (cancel.isCancelled) throw const SpeedTestException('Test arrêté.');
+
+      _phase('Réception depuis $server…');
+      final loadCount = math.max(4, p.seconds * 2);
+      // Never fails: a lost latency under load only hides that value.
+      final loadedPing =
+          (httpPing
+                  ? _engine.httpLatency(base, count: loadCount, cancel: cancel)
+                  : _engine.pingSamples(pingHost, count: loadCount))
+              .then<List<double?>>(
+                (v) => v,
+                onError: (Object _) => <double?>[],
+              );
+      final dl = await _engine.download(
+        base,
+        bytes: p.bytes,
+        streams: s.streams,
+        maxDuration: Duration(seconds: p.seconds),
+        cancel: cancel,
+      );
+      used += dl.bytes;
+      down = dl.kbps;
+      try {
+        loaded = computeLinkStats(
+          await loadedPing.timeout(Duration(seconds: p.seconds + 15)),
+        ).avgMs;
+      } on Object {
+        loaded = null;
+      }
+      if (httpPing) used += (loadCount + 1) * 1000;
+      if (cancel.isCancelled) throw const SpeedTestException('Test arrêté.');
+
+      _phase('Envoi vers $server…');
+      final ul = await _engine.upload(
+        base,
+        bytes: p.bytes,
+        streams: s.streams,
+        maxDuration: Duration(seconds: p.seconds),
+        cancel: cancel,
+      );
+      used += ul.bytes;
+      up = ul.kbps;
+      if (cancel.isCancelled) error = 'Test arrêté.';
+    } on Object catch (e) {
+      error = '$e';
+    } finally {
+      if (identical(_cancel, cancel)) _cancel = null;
+    }
+    final bloat = bufferbloatOf(idle, loaded);
+    final m = Measurement(
+      id: newId(),
+      at: DateTime.now(),
+      kind: MeasureKind.local,
+      target: 'Internet · $server',
+      server: server,
+      bytesUsed: used,
+      downKbps: down,
+      upKbps: up,
+      latencyMs: idle,
+      jitterMs: jitter,
+      lossPct: httpPing ? null : loss,
+      loadedLatencyMs: loaded,
+      error: error,
+      details: {
+        'Serveur': server,
+        'Latence': latencyTool,
+        'Profil': p.label,
+        'Flux': '${s.streams}',
+        'Volume': '${(used / 1e6).toStringAsFixed(1)} Mo',
+        if (bloat != null) 'Hausse sous charge': bloat.label,
+      },
+    );
+    return _record(m);
   }
 
   String? _deviceId(String ip) =>

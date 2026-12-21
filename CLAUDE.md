@@ -5,8 +5,9 @@ Application Flutter (Linux + Android) de gestion locale du réseau. Voir `README
 
 ## Règles
 
-1. **Local d'abord** : aucune télémétrie, aucun compte, aucun serveur. Seul appel extérieur : la
-   recherche de mise à jour (désactivable).
+1. **Local d'abord** : aucune télémétrie, aucun compte, aucun serveur. Appels extérieurs uniquement
+   à la demande ou désactivables : recherche de mise à jour, test de débit vers Internet (après
+   accord dans l'application).
 2. **Sécurité** : aucune commande construite à partir de texte saisi ou reçu du réseau ; arguments
    en liste, entrées validées (`isValidTarget`, `ShaperPlan.isValidIface`, `Cidr`), aperçu avant
    toute écriture sur un équipement. Toute limite nouvelle s'écrit dans `SECURITY.md`. Chaque règle

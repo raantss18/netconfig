@@ -38,6 +38,43 @@ Future<void> _sendZeros(HttpRequest r, int n, {Duration? pause}) async {
 }
 
 void main() {
+  test('httpLatency: one warm-up request, then count, UA netconfig', () async {
+    final seen = <String>[];
+    final s = await _serve((r) async {
+      seen.add('${r.uri.path}?${r.uri.query} ${r.headers.value('user-agent')}');
+      r.response.contentLength = 0;
+      await r.response.close();
+    });
+    final t = await _engine().httpLatency(_base(s), count: 3);
+    expect(t, hasLength(3));
+    expect(t.every((x) => x != null && x >= 0), isTrue);
+    expect(seen, hasLength(4));
+    expect(seen.toSet(), {'/t/x/__down?bytes=0 netconfig'});
+  });
+
+  test('httpLatency refuses an invalid base without any request', () async {
+    var hits = 0;
+    final s = await _serve((r) async {
+      hits++;
+      await r.response.close();
+    });
+    await expectLater(
+      IoSpeedEngine().httpLatency(_base(s)),
+      throwsA(isA<SpeedTestException>()),
+    );
+    expect(hits, 0);
+  });
+
+  test('the transfers send User-Agent netconfig', () async {
+    String? ua;
+    final s = await _serve((r) async {
+      ua = r.headers.value('user-agent');
+      await _sendZeros(r, int.parse(r.uri.queryParameters['bytes']!));
+    });
+    await _engine().download(_base(s), bytes: 1000, streams: 1);
+    expect(ua, 'netconfig');
+  });
+
   test('downloads 5e6 bytes over 2 streams', () async {
     final asked = <int>[];
     final s = await _serve((r) async {

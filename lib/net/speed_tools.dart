@@ -76,6 +76,15 @@ abstract class SpeedEngine {
     SpeedCancel? cancel,
   });
 
+  /// Round-trip times of [count] empty requests (`__down?bytes=0`) to the
+  /// test server at [base], after one request that opens the connection
+  /// (null: no answer within 3 s). Used when ICMP gets no answer.
+  Future<List<double?>> httpLatency(
+    Uri base, {
+    int count = 10,
+    SpeedCancel? cancel,
+  });
+
   Future<HttpTransfer> upload(
     Uri base, {
     required int bytes,
@@ -243,7 +252,11 @@ class IoSpeedEngine implements SpeedEngine {
 
   // ------------------------------------------------------------ HTTP ----
 
+  /// User-Agent of every request: the program name, nothing else.
+  static const userAgent = 'netconfig';
+
   HttpClient _client() => _newClient()
+    ..userAgent = userAgent
     ..autoUncompress = false
     ..connectionTimeout = const Duration(seconds: 5)
     ..idleTimeout = const Duration(seconds: 5);
@@ -299,6 +312,47 @@ class IoSpeedEngine implements SpeedEngine {
     cancel: cancel,
     upload: true,
   );
+
+  @override
+  Future<List<double?>> httpLatency(
+    Uri base, {
+    int count = 10,
+    SpeedCancel? cancel,
+  }) async {
+    _checkBase(base);
+    final n = count.clamp(1, 50);
+    final client = _client();
+    final out = <double?>[];
+    try {
+      for (var i = 0; i <= n; i++) {
+        if (cancel?.isCancelled ?? false) break;
+        final sw = Stopwatch()..start();
+        double? ms;
+        try {
+          final req = await client
+              .getUrl(base.resolve('__down?bytes=0'))
+              .timeout(const Duration(seconds: 3));
+          req
+            ..followRedirects = false
+            ..persistentConnection = true;
+          req.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
+          final res = await req.close().timeout(const Duration(seconds: 3));
+          _check(res);
+          await res.drain<void>().timeout(const Duration(seconds: 3));
+          ms = sw.elapsedMicroseconds / 1000;
+        } on SpeedTestException {
+          rethrow;
+        } on Object {
+          ms = null;
+        }
+        // The first request also opens the connection (TLS): not counted.
+        if (i > 0) out.add(ms != null && ms <= maxMs ? ms : null);
+      }
+    } finally {
+      client.close(force: true);
+    }
+    return out;
+  }
 
   /// Shared buffer of every upload: 64 KB of zeros, never written to.
   static final _zeros = Uint8List(64 * 1024);

@@ -3,10 +3,78 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:netconfig/app/net_cubit.dart';
 import 'package:netconfig/app/speed_page_cubit.dart';
+import 'package:netconfig/core/speed.dart';
+import 'package:netconfig/net/speed_tools.dart';
 import 'package:netconfig/ui/device_sheet.dart';
+import 'package:netconfig/ui/speed_page.dart';
 import 'package:netconfig/ui/subnets_page.dart';
 import 'package:netconfig/ui/tools_page.dart';
 import 'package:netconfig/update/updater.dart';
+
+class _Engine implements SpeedEngine {
+  final calls = <String>[];
+
+  @override
+  Future<List<double?>> pingSamples(String host, {int count = 20}) async {
+    calls.add('ping $host');
+    return [10, 12];
+  }
+
+  @override
+  Future<bool> hasIperf3() async => false;
+
+  @override
+  Future<bool> probePort(String host, int port) async {
+    calls.add('probe');
+    return false;
+  }
+
+  @override
+  Future<IperfResult> iperf(
+    String host,
+    int port, {
+    int seconds = 10,
+    int streams = 1,
+    bool reverse = false,
+  }) async {
+    calls.add('iperf');
+    return const IperfResult();
+  }
+
+  @override
+  Future<HttpTransfer> download(
+    Uri base, {
+    required int bytes,
+    int streams = 4,
+    Duration maxDuration = const Duration(seconds: 10),
+    SpeedCancel? cancel,
+  }) async {
+    calls.add('download ${base.host}');
+    return const HttpTransfer(bytes: 1000000, elapsed: Duration(seconds: 1));
+  }
+
+  @override
+  Future<HttpTransfer> upload(
+    Uri base, {
+    required int bytes,
+    int streams = 4,
+    Duration maxDuration = const Duration(seconds: 10),
+    SpeedCancel? cancel,
+  }) async {
+    calls.add('upload ${base.host}');
+    return const HttpTransfer(bytes: 500000, elapsed: Duration(seconds: 1));
+  }
+
+  @override
+  Future<List<double?>> httpLatency(
+    Uri base, {
+    int count = 10,
+    SpeedCancel? cancel,
+  }) async {
+    calls.add('http ${base.host}');
+    return [20];
+  }
+}
 
 void main() {
   late NetCubit cubit;
@@ -31,6 +99,207 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  group('Cette machine → Internet', () {
+    late _Engine engine;
+
+    Future<void> pumpLive(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1300, 1800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      engine = _Engine();
+      // Not the demo: Lancer is enabled.
+      cubit = NetCubit(null);
+      addTearDown(cubit.close);
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: cubit),
+            BlocProvider(create: (_) => SpeedPageCubit(cubit)),
+          ],
+          child: MaterialApp(
+            home: Scaffold(body: SpeedTestPanel(engine: engine)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cette machine → Internet'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the notice names both hosts and the volume', (tester) async {
+      await pumpLive(tester);
+      final notice = find.byKey(const ValueKey('speed-internet-notice'));
+      expect(
+        find.descendant(
+          of: notice,
+          matching: find.textContaining('speed.cloudflare.com'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: notice, matching: find.textContaining('1.1.1.1')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: notice, matching: find.textContaining('50 Mo')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('first run asks for consent; refusing sends nothing', (
+      tester,
+    ) async {
+      await pumpLive(tester);
+      await tester.tap(find.byKey(const ValueKey('speed-run')));
+      await tester.pumpAndSettle();
+      final dialog = find.byKey(const ValueKey('speed-consent'));
+      expect(dialog, findsOneWidget);
+      expect(
+        find.descendant(
+          of: dialog,
+          matching: find.textContaining('speed.cloudflare.com'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: dialog, matching: find.textContaining('1.1.1.1')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: dialog,
+          matching: find.textContaining('adresse IP publique'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('speed-consent-refuse')));
+      await tester.pumpAndSettle();
+      expect(engine.calls, isEmpty);
+      expect(cubit.state.data.speed.consented, isFalse);
+      expect(cubit.state.data.measurements, isEmpty);
+    });
+
+    testWidgets('accepting records the consent and runs the test', (
+      tester,
+    ) async {
+      await pumpLive(tester);
+      await tester.tap(find.byKey(const ValueKey('speed-run')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('speed-consent-accept')));
+      await tester.pumpAndSettle();
+      expect(cubit.state.data.speed.consented, isTrue);
+      expect(engine.calls, [
+        'ping 1.1.1.1',
+        'ping 1.1.1.1',
+        'download speed.cloudflare.com',
+        'upload speed.cloudflare.com',
+      ]);
+      expect(
+        cubit.state.data.measurements.single.server,
+        'speed.cloudflare.com',
+      );
+      // The second run does not ask again.
+      engine.calls.clear();
+      await tester.tap(find.byKey(const ValueKey('speed-run')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('speed-consent')), findsNothing);
+      expect(engine.calls, hasLength(4));
+    });
+
+    testWidgets('settings: invalid input blocks saving; a new host revokes', (
+      tester,
+    ) async {
+      await pumpLive(tester);
+      await cubit.saveSpeedSettings(const SpeedSettings(consented: true));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('speed-internet-settings')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('speed-settings-revoke')),
+        findsOneWidget,
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('speed-settings-base')),
+        'http://8.8.8.8/',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('speed-settings-ping')),
+        '-c 3',
+      );
+      await tester.pump();
+      FilledButton save() => tester.widget<FilledButton>(
+        find.byKey(const ValueKey('speed-settings-save')),
+      );
+      expect(save().onPressed, isNull);
+      await tester.enterText(
+        find.byKey(const ValueKey('speed-settings-base')),
+        'https://speed.example.org/t/',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('speed-settings-ping')),
+        '9.9.9.9',
+      );
+      await tester.pump();
+      expect(save().onPressed, isNotNull);
+      await tester.tap(find.byKey(const ValueKey('speed-settings-save')));
+      await tester.pumpAndSettle();
+      final s = cubit.state.data.speed;
+      expect(s.base, 'https://speed.example.org/t/');
+      expect(s.pingHost, '9.9.9.9');
+      expect(s.consented, isFalse);
+
+      // « Rétablir Cloudflare » empties both fields.
+      await tester.tap(find.byKey(const ValueKey('speed-internet-settings')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('speed-settings-reset')));
+      await tester.tap(find.byKey(const ValueKey('speed-settings-save')));
+      await tester.pumpAndSettle();
+      expect(cubit.state.data.speed.effectiveBase, defaultSpeedBase);
+      expect(cubit.state.data.speed.effectivePingHost, defaultPingHost);
+      expect(engine.calls, isEmpty);
+    });
+
+    testWidgets('a strong rise under load shows the bufferbloat alert', (
+      tester,
+    ) async {
+      await pumpLive(tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: InternetResult(
+              m: Measurement(
+                id: 'r1',
+                at: DateTime.now(),
+                kind: MeasureKind.local,
+                server: 'speed.cloudflare.com',
+                latencyMs: 20,
+                loadedLatencyMs: 180,
+                downKbps: 50000,
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.byKey(const ValueKey('speed-bufferbloat')), findsOneWidget);
+      expect(find.textContaining('bufferbloat'), findsOneWidget);
+    });
+  });
+
+  group('settings validation messages', () {
+    test('speedBaseError', () {
+      expect(speedBaseError(''), isNull);
+      expect(speedBaseError('https://speed.cloudflare.com/'), isNull);
+      expect(speedBaseError('http://8.8.8.8/'), isNotNull);
+      expect(speedBaseError('https://x.org/a?b=1'), isNotNull);
+    });
+    test('pingHostError', () {
+      expect(pingHostError(''), isNull);
+      expect(pingHostError('1.1.1.1'), isNull);
+      expect(pingHostError('one.one.one.one'), isNotNull);
+      expect(pingHostError('-c'), isNotNull);
+    });
+  });
 
   testWidgets('demo: Outils → Débit shows the history, Lancer is disabled', (
     tester,

@@ -2,8 +2,10 @@
 /// and the parsers of the tools' output (ping, iperf3, browser page).
 ///
 /// Nothing here opens a connection: see `net/speed_tools.dart` and
-/// `net/speed_server.dart`. No public host appears in this step: the only
-/// targets are the gateway, devices of the LAN and this machine.
+/// `net/speed_server.dart`. The only public hosts are those of the test
+/// towards Internet ([defaultSpeedBase], [defaultPingHost], or the ones
+/// the user set), contacted only after an agreement recorded in
+/// [SpeedSettings.consented].
 library;
 
 import 'dart:convert';
@@ -50,6 +52,9 @@ class Measurement {
     this.jitterMs,
     this.lossPct,
     this.error,
+    this.server,
+    this.bytesUsed,
+    this.loadedLatencyMs,
     Map<String, String>? details,
   }) : details = details ?? {};
 
@@ -74,6 +79,15 @@ class Measurement {
   final double? jitterMs;
   final double? lossPct;
   final String? error;
+
+  /// Host name of the Internet test server, for a test towards Internet.
+  final String? server;
+
+  /// Bytes moved by a test towards Internet (both ways).
+  final int? bytesUsed;
+
+  /// Latency measured while downloading (latency under load).
+  final double? loadedLatencyMs;
 
   /// Free-form details (tool, streams, browser…), shown as is.
   final Map<String, String> details;
@@ -140,6 +154,11 @@ class Measurement {
         jitterMs: boundedMs(raw['jit']),
         lossPct: boundedPct(raw['loss']),
         error: str('error', 200),
+        server: raw['server'] is String && isValidServerName(raw['server'])
+            ? raw['server'] as String
+            : null,
+        bytesUsed: boundedBytes(raw['bytes']),
+        loadedLatencyMs: boundedMs(raw['latLoad']),
         details: details,
       );
     } on Object {
@@ -161,6 +180,9 @@ class Measurement {
     if (jitterMs != null) 'jit': jitterMs,
     if (lossPct != null) 'loss': lossPct,
     if (error != null) 'error': error,
+    if (server != null) 'server': server,
+    if (bytesUsed != null) 'bytes': bytesUsed,
+    if (loadedLatencyMs != null) 'latLoad': loadedLatencyMs,
     if (details.isNotEmpty) 'details': details,
   };
 }
@@ -177,6 +199,20 @@ double? boundedMs(Object? v) {
   if (v is! num || !v.isFinite || v < 0 || v > maxMs) return null;
   return v.toDouble();
 }
+
+/// Largest volume a stored test may report: 10 GB.
+const maxTestBytes = 10000000000;
+
+/// A byte count between 0 and [maxTestBytes], otherwise null.
+int? boundedBytes(Object? v) {
+  if (v is! int || v < 0 || v > maxTestBytes) return null;
+  return v;
+}
+
+/// A host name or dotted address as stored in [Measurement.server]:
+/// 1 to 253 characters among `[A-Za-z0-9.-]`, not starting with `-` or `.`.
+bool isValidServerName(Object? v) =>
+    v is String && RegExp(r'^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$').hasMatch(v);
 
 /// A percentage between 0 and 100, otherwise null.
 double? boundedPct(Object? v) {
@@ -228,6 +264,13 @@ enum SpeedProfile {
 /// Durations offered for the local test page, in minutes.
 const pageMinutesChoices = [5, 10, 30];
 
+/// Test server used towards Internet when [SpeedSettings.base] is empty
+/// (Cloudflare's public endpoints `__down` and `__up`).
+const defaultSpeedBase = 'https://speed.cloudflare.com/';
+
+/// Host pinged towards Internet when [SpeedSettings.pingHost] is empty.
+const defaultPingHost = '1.1.1.1';
+
 /// Settings of the speed tests (key 'speed' of state.json).
 class SpeedSettings {
   const SpeedSettings({
@@ -240,12 +283,12 @@ class SpeedSettings {
     this.consented = false,
   });
 
-  /// Base URL of an HTTP test server; empty: none. Only valid bases
-  /// ([isValidSpeedBase]) are kept.
+  /// Base URL of the HTTP test server towards Internet; empty:
+  /// [defaultSpeedBase]. Only valid bases ([isValidSpeedBase]) are kept.
   final String base;
 
-  /// Host pinged for the latency; empty: the gateway. A private IPv4
-  /// address only.
+  /// Host pinged for the latency towards Internet; empty:
+  /// [defaultPingHost]. Only valid hosts ([isValidPingHost]) are kept.
   final String pingHost;
   final SpeedProfile profile;
 
@@ -256,9 +299,16 @@ class SpeedSettings {
   final int pageMinutes;
   final int iperfPort;
 
-  /// Whether the user agreed to a test outside the local network (step
-  /// 5b); always false in this version, kept as read.
+  /// Whether the user agreed, in the application, to the test towards
+  /// Internet with the hosts of [effectiveBase] and [effectivePingHost].
+  /// No Internet traffic is sent while it is false.
   final bool consented;
+
+  String get effectiveBase => base.isEmpty ? defaultSpeedBase : base;
+  String get effectivePingHost => pingHost.isEmpty ? defaultPingHost : pingHost;
+
+  /// Host name of [effectiveBase], as named to the user.
+  String get serverHost => Uri.parse(effectiveBase).host;
 
   /// Reads the 'speed' section; never throws. Every invalid field falls
   /// back to its default value, independently of the others.
@@ -273,7 +323,7 @@ class SpeedSettings {
       final port = raw['iperfPort'];
       return SpeedSettings(
         base: base is String && isValidSpeedBase(base) ? base : d.base,
-        pingHost: ping is String && isPrivateIpv4(ping) ? ping : d.pingHost,
+        pingHost: ping is String && isValidPingHost(ping) ? ping : d.pingHost,
         profile:
             SpeedProfile.values
                 .where((p) => p.name == raw['profile'])
@@ -294,19 +344,26 @@ class SpeedSettings {
   }
 
   SpeedSettings copyWith({
+    String? base,
+    String? pingHost,
     SpeedProfile? profile,
     int? streams,
     int? pageMinutes,
     int? iperfPort,
+    bool? consented,
   }) => SpeedSettings(
-    base: base,
-    pingHost: pingHost,
+    base: base ?? this.base,
+    pingHost: pingHost ?? this.pingHost,
     profile: profile ?? this.profile,
     streams: streams ?? this.streams,
     pageMinutes: pageMinutes ?? this.pageMinutes,
     iperfPort: iperfPort ?? this.iperfPort,
-    consented: consented,
+    consented: consented ?? this.consented,
   );
+
+  /// Bytes a test towards Internet may move at most: the profile's volume
+  /// each way, plus a margin for the latency requests.
+  int get internetBytesEstimate => profile.bytes * 2 + 100000;
 
   Map<String, dynamic> toJson() => {
     'base': base,
@@ -371,6 +428,42 @@ bool isValidSpeedBase(String s) {
     'https' => true,
     _ => false,
   };
+}
+
+/// Host pinged towards Internet: a dotted IPv4 address (four numbers of
+/// 0 to 255, no leading zero), not in 0/8, 127/8, 169.254/16 nor
+/// 224.0.0.0 and above (multicast, reserved, broadcast). Private
+/// addresses are accepted (a router of the LAN). Never a name: nothing
+/// typed reaches a resolver or a command line as an option.
+bool isValidPingHost(String s) {
+  if (!_ipv4Re.hasMatch(s)) return false;
+  final parts = s.split('.');
+  if (parts.any((p) => p.length > 1 && p.startsWith('0'))) return false;
+  final n = parts.map(int.parse).toList();
+  if (n.any((x) => x > 255)) return false;
+  if (n[0] == 0 || n[0] == 127 || n[0] >= 224) return false;
+  if (n[0] == 169 && n[1] == 254) return false;
+  return true;
+}
+
+/// How much the latency rises under load (bufferbloat).
+enum Bufferbloat {
+  low('faible'),
+  moderate('modérée'),
+  high('forte');
+
+  const Bufferbloat(this.label);
+  final String label;
+}
+
+/// Rise of the latency from [idleMs] to [loadedMs]: under 30 ms low,
+/// under 100 ms moderate, high from 100 ms. Null when one is missing.
+Bufferbloat? bufferbloatOf(double? idleMs, double? loadedMs) {
+  if (idleMs == null || loadedMs == null) return null;
+  final rise = loadedMs - idleMs;
+  if (rise < 30) return Bufferbloat.low;
+  if (rise < 100) return Bufferbloat.moderate;
+  return Bufferbloat.high;
 }
 
 /// An iperf3 port outside the reserved range.

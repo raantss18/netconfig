@@ -263,7 +263,8 @@ NetData demoData() {
 
 /// About twenty measurements over the last two weeks (Random(7)), oldest
 /// first: gateway latency and iperf3 from the « Poste comptabilité », one
-/// browser result from tel1 and one failure.
+/// browser result from tel1, one failure and two tests towards Internet
+/// (the latest with a strong rise of the latency under load).
 List<Measurement> demoMeasurements(DateTime now) {
   final rnd = Random(7);
   final out = <Measurement>[];
@@ -368,5 +369,34 @@ List<Measurement> demoMeasurements(DateTime now) {
         details: const {'Outil': 'iperf3', 'Flux': '4', ...local},
       ),
     );
+  // Two tests towards Internet (ids after the others, so that the ids
+  // above stay stable), placed before the last LAN result.
+  Measurement internet(int days, int down, int up, double lat, double load) =>
+      Measurement(
+        id: id(),
+        at: now.subtract(Duration(days: days, hours: 3)),
+        kind: MeasureKind.local,
+        target: 'Internet · speed.cloudflare.com',
+        subnetId: 'bureau',
+        server: 'speed.cloudflare.com',
+        bytesUsed: 18600000 + rnd.nextInt(1000000),
+        downKbps: down,
+        upKbps: up,
+        latencyMs: lat,
+        jitterMs: 2.4,
+        lossPct: 0,
+        loadedLatencyMs: load,
+        details: {
+          'Serveur': 'speed.cloudflare.com',
+          'Latence': 'ping 1.1.1.1',
+          'Profil': SpeedProfile.light.label,
+          'Flux': '4',
+          ...local,
+        },
+      );
+  out.insertAll(out.length - 1, [
+    internet(5, 46800, 9200, 38.5, 61.0),
+    internet(1, 51300, 9800, 36.2, 182.4),
+  ]);
   return out;
 }

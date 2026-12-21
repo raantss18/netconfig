@@ -309,7 +309,7 @@ void main() {
     test('an invalid base read back falls back to the default', () {
       final s = SpeedSettings.tryFromJson({
         'base': 'http://8.8.8.8/',
-        'pingHost': '1.1.1.1',
+        'pingHost': '-c 1.1.1.1',
         'streams': 99,
         'pageMinutes': 7,
         'iperfPort': 22,
@@ -324,6 +324,145 @@ void main() {
     });
     test('not a map gives the defaults', () {
       expect(SpeedSettings.tryFromJson('x').profile, SpeedProfile.standard);
+    });
+    test('empty base and ping host mean Cloudflare and 1.1.1.1', () {
+      const d = SpeedSettings();
+      expect(d.effectiveBase, 'https://speed.cloudflare.com/');
+      expect(d.serverHost, 'speed.cloudflare.com');
+      expect(d.effectivePingHost, '1.1.1.1');
+      expect(d.consented, isFalse);
+      final custom = SpeedSettings.tryFromJson({
+        'base': 'https://speed.example.org/t/',
+        'pingHost': '9.9.9.9',
+      });
+      expect(custom.serverHost, 'speed.example.org');
+      expect(custom.effectivePingHost, '9.9.9.9');
+    });
+    test('a 0.1.1 section (no consent, private ping host) still loads', () {
+      final s = SpeedSettings.tryFromJson({
+        'base': '',
+        'pingHost': '',
+        'profile': 'standard',
+        'streams': 4,
+        'pageMinutes': 10,
+        'iperfPort': 5201,
+        'consented': false,
+      });
+      expect(s.consented, isFalse);
+      expect(s.effectiveBase, defaultSpeedBase);
+      expect(
+        SpeedSettings.tryFromJson({'pingHost': '192.168.1.1'}).pingHost,
+        '192.168.1.1',
+      );
+    });
+    test('consent is true only for the boolean true', () {
+      expect(SpeedSettings.tryFromJson({'consented': 'true'}).consented, false);
+      expect(SpeedSettings.tryFromJson({'consented': 1}).consented, false);
+    });
+    test('copyWith keeps or replaces base, ping host and consent', () {
+      const s = SpeedSettings(consented: true, pingHost: '9.9.9.9');
+      expect(s.copyWith(streams: 2).consented, isTrue);
+      expect(s.copyWith(consented: false).consented, isFalse);
+      expect(s.copyWith(base: '').base, '');
+      expect(s.copyWith().pingHost, '9.9.9.9');
+      expect(SpeedSettings.tryFromJson(s.toJson()).toJson(), s.toJson());
+    });
+    test('internetBytesEstimate is twice the profile volume and a margin', () {
+      expect(
+        const SpeedSettings(profile: SpeedProfile.light).internetBytesEstimate,
+        20100000,
+      );
+    });
+  });
+
+  group('isValidPingHost', () {
+    test('public and private dotted IPv4 addresses', () {
+      expect(isValidPingHost('1.1.1.1'), isTrue);
+      expect(isValidPingHost('9.9.9.9'), isTrue);
+      expect(isValidPingHost('192.168.1.1'), isTrue);
+      expect(isValidPingHost('223.255.255.254'), isTrue);
+    });
+    test('names, options and malformed text', () {
+      expect(isValidPingHost('one.one.one.one'), isFalse);
+      expect(isValidPingHost('-c'), isFalse);
+      expect(isValidPingHost('1.1.1.1 '), isFalse);
+      expect(isValidPingHost('1.1.1'), isFalse);
+      expect(isValidPingHost(''), isFalse);
+      expect(isValidPingHost('1.1.1.1;id'), isFalse);
+    });
+    test('out of range or leading zeros', () {
+      expect(isValidPingHost('1.1.1.256'), isFalse);
+      expect(isValidPingHost('01.1.1.1'), isFalse);
+    });
+    test('this host, loopback, link-local, multicast and broadcast', () {
+      expect(isValidPingHost('0.0.0.0'), isFalse);
+      expect(isValidPingHost('127.0.0.1'), isFalse);
+      expect(isValidPingHost('169.254.1.1'), isFalse);
+      expect(isValidPingHost('224.0.0.1'), isFalse);
+      expect(isValidPingHost('255.255.255.255'), isFalse);
+    });
+  });
+
+  group('bufferbloatOf', () {
+    test('thresholds at 30 and 100 ms of rise', () {
+      expect(bufferbloatOf(10, 39.9), Bufferbloat.low);
+      expect(bufferbloatOf(10, 40), Bufferbloat.moderate);
+      expect(bufferbloatOf(10, 109.9), Bufferbloat.moderate);
+      expect(bufferbloatOf(10, 110), Bufferbloat.high);
+      expect(bufferbloatOf(20, 15), Bufferbloat.low);
+    });
+    test('null when a value is missing', () {
+      expect(bufferbloatOf(null, 10), isNull);
+      expect(bufferbloatOf(10, null), isNull);
+    });
+  });
+
+  group('Measurement of a test towards Internet', () {
+    test('server, bytes and latency under load round-trip', () {
+      final m = Measurement(
+        id: 'n1',
+        at: DateTime.utc(2026, 12, 1),
+        kind: MeasureKind.local,
+        server: 'speed.cloudflare.com',
+        bytesUsed: 8000000,
+        loadedLatencyMs: 95.5,
+      );
+      final back = Measurement.tryFromJson(m.toJson())!;
+      expect(back.server, 'speed.cloudflare.com');
+      expect(back.bytesUsed, 8000000);
+      expect(back.loadedLatencyMs, 95.5);
+    });
+    test('invalid values are dropped, the entry is kept', () {
+      final m = Measurement.tryFromJson({
+        'id': 'n2',
+        'at': '2026-12-01T00:00:00Z',
+        'server': '-x evil host',
+        'bytes': -5,
+        'latLoad': 1e9,
+      })!;
+      expect(m.server, isNull);
+      expect(m.bytesUsed, isNull);
+      expect(m.loadedLatencyMs, isNull);
+      expect(
+        Measurement.tryFromJson({
+          'id': 'n3',
+          'at': '2026-12-01T00:00:00Z',
+          'bytes': 20000000000,
+          'server': 3,
+        })!.bytesUsed,
+        isNull,
+      );
+    });
+    test('an old entry without the new keys has none of them', () {
+      final m = Measurement.tryFromJson({
+        'id': 'n4',
+        'at': '2026-12-01T00:00:00Z',
+        'kind': 'local',
+        'lat': 3.0,
+      })!;
+      expect(m.server, isNull);
+      expect(m.bytesUsed, isNull);
+      expect(m.toJson().containsKey('server'), isFalse);
     });
   });
 
