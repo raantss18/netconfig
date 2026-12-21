@@ -1,4 +1,6 @@
 import 'package:netconfig/core/cidr.dart';
+import 'package:netconfig/core/groups.dart';
+import 'package:netconfig/core/text.dart';
 
 enum DeviceKind {
   router('Routeur'),
@@ -378,3 +380,80 @@ class CounterReading {
 String dayKey(DateTime d) =>
     '${d.year}-${d.month.toString().padLeft(2, '0')}-'
     '${d.day.toString().padLeft(2, '0')}';
+
+/// What a group of devices stands for; only changes its icon.
+enum GroupKind {
+  family('Famille'),
+  service('Service'),
+  room('Pièce ou lieu'),
+  client('Client'),
+  other('Autre');
+
+  const GroupKind(this.label);
+  final String label;
+}
+
+/// A named set of devices, used to sort and filter only: a group never
+/// changes the configuration of a device. Membership lives here
+/// ([memberIds]), not in [Device].
+class DeviceGroup {
+  DeviceGroup({
+    required this.id,
+    required this.name,
+    this.kind = GroupKind.other,
+    this.colorIndex = 0,
+    this.notes = '',
+    Set<String>? memberIds,
+  }) : memberIds = memberIds ?? {};
+
+  /// Reads a group from untrusted JSON: never throws. Null when [raw] is
+  /// not a map or its id does not match [groupIdPattern]; any other field
+  /// of the wrong type takes its default value.
+  static DeviceGroup? tryFromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = raw['id'];
+    if (id is! String || !groupIdPattern.hasMatch(id)) return null;
+    final name = raw['name'];
+    final kind = raw['kind'];
+    final color = raw['color'];
+    final notes = raw['notes'];
+    final members = raw['members'];
+    return DeviceGroup(
+      id: id,
+      name: truncateRunes(
+        cleanGroupName(name is String ? name : ''),
+        maxGroupNameLength,
+      ),
+      kind:
+          GroupKind.values.where((k) => k.name == kind).firstOrNull ??
+          GroupKind.other,
+      colorIndex: color is int ? color.clamp(0, groupColorCount - 1) : 0,
+      notes: cleanGroupNotes(notes is String ? notes : ''),
+      memberIds: {
+        if (members is List)
+          for (final m in members)
+            if (m is String) m,
+      },
+    );
+  }
+
+  final String id;
+  String name;
+  GroupKind kind;
+
+  /// Index in the palette of group colors, 0 to 7.
+  int colorIndex;
+  String notes;
+  final Set<String> memberIds;
+
+  bool contains(String deviceId) => memberIds.contains(deviceId);
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'kind': kind.name,
+    'color': colorIndex,
+    'notes': notes,
+    'members': [...memberIds]..sort(),
+  };
+}

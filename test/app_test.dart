@@ -28,11 +28,13 @@ void main() {
       await settle();
       expect(find.text('Routeur principal'), findsOneWidget);
       expect(find.text('Antenne émettrice'), findsOneWidget);
+      expect(find.byKey(const ValueKey('group-chip-a1000001')), findsOneWidget);
       for (final tab in [
         'Sous-réseaux',
         'Consommation',
         'Outils',
         'Connecteurs',
+        'Réseau',
       ]) {
         await tester.tap(find.text(tab).first);
         await settle();

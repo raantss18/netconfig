@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:netconfig/app/net_cubit.dart';
+import 'package:netconfig/core/groups.dart';
 import 'package:netconfig/core/models.dart';
 import 'package:netconfig/net/net_tools.dart';
 import 'package:netconfig/ui/common.dart';
 import 'package:netconfig/ui/connectors_page.dart';
+import 'package:netconfig/ui/groups_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Opens the device's own web interface in the browser.
@@ -280,6 +282,50 @@ class _DeviceSheetState extends State<DeviceSheet> {
                 controller: _notes,
                 maxLines: 2,
                 decoration: const InputDecoration(labelText: 'Notes'),
+              ),
+              const SizedBox(height: 18),
+              Text('Groupes', style: t.textTheme.titleSmall),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final g in sortedGroups(s.data.groups))
+                    FilterChip(
+                      key: ValueKey('sheet-group-${g.id}'),
+                      avatar: Icon(
+                        groupIcon(g.kind),
+                        size: 18,
+                        color: groupColor(g),
+                      ),
+                      label: Text(g.name),
+                      selected: g.contains(d.id),
+                      onSelected: (on) {
+                        final ids = {for (final o in s.groupsOf(d)) o.id};
+                        if (on) {
+                          ids.add(g.id);
+                        } else {
+                          ids.remove(g.id);
+                        }
+                        unawaited(cubit.setGroupsOf(d, ids));
+                      },
+                    ),
+                  if (validateGroupCount(s.data.groups.length) == null)
+                    ActionChip(
+                      avatar: const Icon(Icons.add, size: 18),
+                      label: const Text('Nouveau groupe…'),
+                      onPressed: () =>
+                          GroupDialog.show(context, members: {d.id}),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Un groupe sert à trier et filtrer : il ne change ni la '
+                'configuration ni l’adresse IP de l’appareil.',
+                style: t.textTheme.bodySmall?.copyWith(
+                  color: t.colorScheme.onSurfaceVariant,
+                ),
               ),
               const SizedBox(height: 12),
               Align(

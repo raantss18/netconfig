@@ -36,6 +36,11 @@ commandes en root. Voici ce qui est fait, et ce qui ne l'est pas encore.
   par vous seul (mode 0600 sous Linux). Sous Android, le stockage privé de l'application est exclu
   des sauvegardes cloud et du transfert d'un appareil à l'autre. Les clés Wi-Fi sont masquées
   dans les exports de configuration OpenWrt.
+- **Groupes d'appareils.** Ils ne servent qu'à trier et filtrer : aucune opération de groupe ne
+  lance de commande ni ne contacte d'équipement. Le nom est nettoyé (caractères de contrôle et
+  invisibles retirés) et limité à 40 caractères, sans doublon (majuscules ignorées) ; les notes à
+  200 caractères ; 100 groupes au plus ; identifiant `[0-9a-f]{8}`. Au chargement, une entrée
+  illisible est ignorée sans toucher au reste du fichier, et les membres inconnus sont retirés.
 
 ## Limites connues
 

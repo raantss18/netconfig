@@ -6,6 +6,7 @@ import 'package:netconfig/core/accounting.dart';
 import 'package:netconfig/core/cidr.dart';
 import 'package:netconfig/core/demo.dart';
 import 'package:netconfig/core/drivers.dart';
+import 'package:netconfig/core/groups.dart';
 import 'package:netconfig/core/models.dart';
 import 'package:netconfig/core/store.dart';
 import 'package:netconfig/core/text.dart';
@@ -50,6 +51,12 @@ class NetState {
 
   Subnet? subnetOf(String ip) =>
       data.subnets.where((s) => s.range?.contains(ip) ?? false).firstOrNull;
+
+  /// Groups [d] belongs to, sorted by name.
+  List<DeviceGroup> groupsOf(Device d) => groupsContaining(d, data.groups);
+
+  DeviceGroup? groupById(String id) =>
+      data.groups.where((g) => g.id == id).firstOrNull;
 }
 
 String newId() {
@@ -248,6 +255,9 @@ class NetCubit extends Cubit<NetState> {
 
   Future<void> deleteDevice(Device d) async {
     _d.devices.remove(d);
+    for (final g in _d.groups) {
+      g.memberIds.remove(d.id);
+    }
     for (final o in _d.devices) {
       if (o.parentId == d.id) o.parentId = null;
     }
@@ -286,6 +296,88 @@ class NetCubit extends Cubit<NetState> {
   Future<void> savePlan() async {
     await _save();
     _emit(keepBusy: true);
+  }
+
+  // ----------------------------------------------------------- groups ----
+  // Groups only sort and filter: no operation here calls a Driver or runs
+  // a command.
+
+  /// Creates or updates [g] after cleaning and validating it; returns the
+  /// error message, or null once saved. Members are limited to known
+  /// devices.
+  Future<String?> saveGroup(DeviceGroup g) async {
+    if (!groupIdPattern.hasMatch(g.id)) {
+      return 'Identifiant de groupe invalide.';
+    }
+    final index = _d.groups.indexWhere((x) => x.id == g.id);
+    final name = cleanGroupName(g.name);
+    final error =
+        validateGroupName(name, _d.groups, selfId: g.id) ??
+        (index < 0 ? validateGroupCount(_d.groups.length) : null);
+    if (error != null) return error;
+    final known = {for (final d in _d.devices) d.id};
+    final clean = DeviceGroup(
+      id: g.id,
+      name: name,
+      kind: g.kind,
+      colorIndex: g.colorIndex.clamp(0, groupColorCount - 1),
+      notes: cleanGroupNotes(g.notes),
+      memberIds: g.memberIds.where(known.contains).toSet(),
+    );
+    if (index < 0) {
+      _d.groups.add(clean);
+    } else {
+      _d.groups[index] = clean;
+    }
+    await _save();
+    _emit(keepBusy: true);
+    return null;
+  }
+
+  /// Deletes a group; its devices stay.
+  Future<void> deleteGroup(String id) async {
+    _d.groups.removeWhere((g) => g.id == id);
+    await _save();
+    _emit(keepBusy: true);
+  }
+
+  /// Makes [d] a member of exactly the groups [ids].
+  Future<void> setGroupsOf(Device d, Set<String> ids) async {
+    if (!_d.devices.contains(d)) return;
+    for (final g in _d.groups) {
+      if (ids.contains(g.id)) {
+        g.memberIds.add(d.id);
+      } else {
+        g.memberIds.remove(d.id);
+      }
+    }
+    await _save();
+    _emit(keepBusy: true);
+  }
+
+  /// Adds the known devices among [ids] to group [gid].
+  Future<void> addToGroup(String gid, Iterable<String> ids) async {
+    final g = state.groupById(gid);
+    if (g == null) return;
+    final known = {for (final d in _d.devices) d.id};
+    var added = 0;
+    for (final id in ids) {
+      if (known.contains(id) && g.memberIds.add(id)) added++;
+    }
+    await _save();
+    _emit(keepBusy: true, alert: '$added appareil(s) ajouté(s) à ${g.name}');
+  }
+
+  /// Removes the devices [ids] from group [gid].
+  Future<void> removeFromGroup(String gid, Iterable<String> ids) async {
+    final g = state.groupById(gid);
+    if (g == null) return;
+    var removed = 0;
+    for (final id in ids) {
+      if (g.memberIds.remove(id)) removed++;
+    }
+    await _save();
+    _emit(keepBusy: true, alert: '$removed appareil(s) retiré(s) de ${g.name}');
   }
 
   // ------------------------------------------------------- connectors ----

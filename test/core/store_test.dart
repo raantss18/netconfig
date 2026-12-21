@@ -46,7 +46,9 @@ void main() {
 
   test('a 0.1.1 state.json loads entirely and saves back unchanged', () async {
     writeFixture();
-    final original = read(state);
+    final original = read(state)! as Map<String, dynamic>;
+    // This version adds an empty 'groups' list; 0.1.1 ignores it.
+    final saved = {...original, 'groups': <Object>[]};
     final d = await Store(dir).load();
     expect(d.devices.map((x) => x.id), [
       '3fa1c2d4',
@@ -69,12 +71,12 @@ void main() {
     expect(File('${secrets.path}.corrompu').existsSync(), isFalse);
 
     await Store(dir).save(d);
-    expect(read(state), original);
+    expect(read(state), saved);
     expect(read(secrets), jsonDecode(jsonEncode(_connectors)));
 
     final again = await Store(dir).load();
     await Store(dir).save(again);
-    expect(read(state), original);
+    expect(read(state), saved);
   });
 
   test('an unreadable state.json keeps the connectors', () async {

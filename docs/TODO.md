@@ -46,6 +46,8 @@ Légende : `[x]` fait · `[ ]` à faire · **(M)** nécessite du matériel pour 
       client…) sans modifier ni leur configuration ni leur adresse IP ; un appareil peut appartenir à
       plusieurs groupes ; filtre et vue par groupe dans l'arborescence ; consommation, messages et
       (plus tard) limites applicables à un groupe.
+      *Incrément 1 fait (groupes, filtre, vue par groupe, multi-sélection, fiche, carte
+      Consommation) ; restent consommation mesurée par appareil, messages et limites par groupe.*
 - [ ] **Vue carte géographique** : un bouton bascule l'écran Réseau entre l'arborescence et une carte
       où chaque appareil (routeurs, antennes, AP, clients) est placé, avec les liaisons tracées.
       Géolocalisation la plus précise possible :

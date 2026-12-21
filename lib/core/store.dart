@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:netconfig/core/accounting.dart';
+import 'package:netconfig/core/groups.dart';
 import 'package:netconfig/core/models.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -16,6 +17,9 @@ class NetData {
 
   /// Over-quota subnets that were throttled at the last apply.
   Set<String> enforced = {};
+
+  /// Device groups (membership is kept in the group).
+  List<DeviceGroup> groups = [];
 
   /// Top-level keys of state.json this version does not know, written back
   /// unchanged so that a newer version loses nothing because of this one.
@@ -31,7 +35,14 @@ class Store {
 
   /// Top-level keys of state.json understood by this version. Every other
   /// key goes to [NetData.unknownKeys]. Completed by each new section.
-  static const knownKeys = ['devices', 'subnets', 'plan', 'ledger', 'enforced'];
+  static const knownKeys = [
+    'devices',
+    'subnets',
+    'plan',
+    'ledger',
+    'enforced',
+    'groups',
+  ];
 
   static Future<Store> open() async =>
       Store(await getApplicationSupportDirectory());
@@ -44,6 +55,7 @@ class Store {
 
   Future<NetData> load() async {
     final d = NetData();
+    Map<dynamic, dynamic>? main;
     // (a) Main part of state.json. A failure here keeps the connectors.
     try {
       if (_state.existsSync()) {
@@ -70,9 +82,26 @@ class Store {
               if (e.key is String && !knownKeys.contains(e.key))
                 e.key as String: e.value,
           };
+        main = j;
       }
     } on Object {
       await _keepAside(_state);
+    }
+    // (c) Extension sections, each on its own, after the devices.
+    if (main != null) {
+      d.groups = pruneGroups(
+        section(main, 'groups', (raw) {
+          final out = <DeviceGroup>[];
+          if (raw is List) {
+            for (final e in raw) {
+              final g = DeviceGroup.tryFromJson(e);
+              if (g != null) out.add(g);
+            }
+          }
+          return out;
+        }, <DeviceGroup>[]),
+        d.devices.map((x) => x.id),
+      );
     }
     // (b) Connectors, in their own file and their own try.
     try {
@@ -147,6 +176,7 @@ class Store {
         'plan': d.plan,
         'ledger': d.ledger,
         'enforced': d.enforced.toList(),
+        'groups': d.groups,
       }),
       private: true,
     );

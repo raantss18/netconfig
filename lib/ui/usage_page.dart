@@ -2,8 +2,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:netconfig/app/net_cubit.dart';
 import 'package:netconfig/core/accounting.dart';
+import 'package:netconfig/core/groups.dart';
 import 'package:netconfig/core/models.dart';
 import 'package:netconfig/ui/common.dart';
+import 'package:netconfig/ui/groups_ui.dart';
 import 'package:netconfig/ui/shell.dart';
 
 String _date(DateTime d) =>
@@ -170,6 +172,12 @@ class UsagePage extends StatelessWidget {
                     ],
                   ),
                 ),
+              if (s.data.groups.isNotEmpty) ...[
+                const SizedBox(height: 18),
+                Text('Groupes', style: t.textTheme.titleMedium),
+                const SizedBox(height: 8),
+                _GroupsCard(state: s),
+              ],
               const SizedBox(height: 18),
               Text(
                 'Historique — 30 derniers jours',
@@ -228,6 +236,60 @@ class UsagePage extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Groups with their members and subnets. No byte count: the counters are
+/// per subnet, so nothing here enters the totals or the cost split.
+class _GroupsCard extends StatelessWidget {
+  const _GroupsCard({required this.state});
+  final NetState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final muted = t.colorScheme.onSurfaceVariant;
+    final devices = state.data.devices;
+    final groups = sortedGroups(state.data.groups);
+    return Card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < groups.length; i++) ...[
+            if (i > 0) const Divider(height: 1),
+            Builder(
+              builder: (context) {
+                final g = groups[i];
+                final members = devices.where((d) => g.contains(d.id));
+                final online = members.where((d) => d.online).length;
+                final subs = subnetsOfGroup(g, devices, state.data.subnets);
+                return ListTile(
+                  dense: true,
+                  leading: Icon(groupIcon(g.kind), color: groupColor(g)),
+                  title: Text(g.name),
+                  subtitle: Text(
+                    [
+                      '${members.length} appareil(s) · $online en ligne',
+                      if (subs.isNotEmpty)
+                        'Sous-réseaux : ${subs.map((x) => x.name).join(', ')}',
+                    ].join(' · '),
+                  ),
+                );
+              },
+            ),
+          ],
+          const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Text(
+              'Consommation par appareil pas encore mesurée : les compteurs '
+              'actuels sont par sous-réseau.',
+              style: t.textTheme.bodySmall?.copyWith(color: muted),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

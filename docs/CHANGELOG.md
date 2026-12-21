@@ -5,6 +5,15 @@ version indiquée dans `pubspec.yaml`.
 
 ## [Non publié]
 
+- Groupes d'appareils (famille, service, pièce, client…) : un appareil peut appartenir à plusieurs
+  groupes, sans que sa configuration ni son adresse IP changent. Filtre par groupe et vue « Par
+  groupe » dans l'écran Réseau, sélection de plusieurs appareils (appui long ou « Sélectionner ») pour
+  les ajouter à un groupe ou les en retirer, section « Groupes » dans la fiche d'un appareil, carte
+  « Groupes » dans Consommation (membres et sous-réseaux ; la consommation par appareil n'est pas
+  encore mesurée).
+- À savoir : si vous revenez à la 0.1.1, vos groupes y sont ignorés et disparaissent au premier
+  enregistrement fait par la 0.1.1.
+
 ## [0.1.1] — 2026-12-21
 
 netconfig se met à jour tout seul.

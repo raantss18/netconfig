@@ -132,7 +132,36 @@ NetData demoData() {
       ),
       dev('tel2', '192.168.30.50', 'Invité', DeviceKind.phone, parent: 'ap3'),
     ]
-    ..plan = Plan(monthlyCost: 250000, capGb: 300);
+    ..plan = Plan(monthlyCost: 250000, capGb: 300)
+    ..groups = [
+      DeviceGroup(
+        id: 'a1000001',
+        name: 'Famille Rakoto',
+        kind: GroupKind.family,
+        colorIndex: 1,
+        memberIds: {'tel1', 'tv'},
+      ),
+      DeviceGroup(
+        id: 'a1000002',
+        name: 'Comptabilité',
+        kind: GroupKind.service,
+        colorIndex: 2,
+        notes: 'Postes et matériel du service comptable.',
+        memberIds: {'pc1', 'srv', 'imp'},
+      ),
+      DeviceGroup(
+        id: 'a1000003',
+        name: 'Équipements réseau',
+        memberIds: {'gw', 'sw', 'ant1', 'ant2', 'ap2', 'ap3', 'srv'},
+      ),
+      DeviceGroup(
+        id: 'a1000004',
+        name: 'Client invité',
+        kind: GroupKind.client,
+        colorIndex: 3,
+        memberIds: {'tel2'},
+      ),
+    ];
 
   final rnd = Random(7);
   const daily = {'bureau': 3.2, 'famille': 3.6, 'invites': 0.5};
