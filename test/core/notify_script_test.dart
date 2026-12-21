@@ -87,7 +87,19 @@ void main() {
           .allMatches(NotifyScript.template)
           .map((m) => m[1])
           .toSet();
-      expect(vars, {'T', 'B', 'U', 'R', 'bus', 'uid', 'me', 'n', 'name'});
+      expect(vars, {
+        'T',
+        'B',
+        'U',
+        'R',
+        'bus',
+        'uid',
+        'me',
+        'n',
+        'f',
+        'o',
+        'name',
+      });
     });
 
     test('an invalid runRoot is refused', () {
@@ -123,6 +135,29 @@ void main() {
       final r = NotifyScript.parse(0, 'NC_SHOWN=0\n');
       expect(r.status, DeliveryStatus.skipped);
       expect(r.detail, contains('session graphique'));
+    });
+
+    test('notify-send failed in every session → failed', () {
+      final r = NotifyScript.parse(0, 'NC_FAILED=1\nNC_SHOWN=0\n');
+      expect(r.status, DeliveryStatus.failed);
+      expect(r.detail, contains('notify-send a échoué'));
+    });
+
+    test("only other users' sessions, not root → failed, says root", () {
+      final r = NotifyScript.parse(0, 'NC_OTHER_USER=2\nNC_SHOWN=0\n');
+      expect(r.status, DeliveryStatus.failed);
+      expect(r.detail, contains('autres utilisateurs'));
+      expect(r.detail, contains('root'));
+    });
+
+    test('shown somewhere, other sessions missed → sent, with a note', () {
+      final r = NotifyScript.parse(
+        0,
+        'NC_FAILED=1\nNC_OTHER_USER=1\nNC_SHOWN=1\n',
+      );
+      expect(r.status, DeliveryStatus.sent);
+      expect(r.detail, contains('notify-send a échoué'));
+      expect(r.detail, contains('autres utilisateurs'));
     });
 
     test('no notify-send → skipped', () {
@@ -233,6 +268,25 @@ void main() {
         );
       });
     }
+
+    test("another user's session while not root → NC_OTHER_USER", () async {
+      File('${bin.path}/id').writeAsStringSync('#!/bin/sh\necho 1001\n');
+      final out = await run(_msg('a', 'b'));
+      expect(out.trim().split('\n'), ['NC_OTHER_USER=1', 'NC_SHOWN=0']);
+      expect(File('${tmp.path}/argv').existsSync(), isFalse);
+      final r = NotifyScript.parse(0, out);
+      expect(r.status, DeliveryStatus.failed);
+      expect(r.detail, contains('root'));
+    });
+
+    test('notify-send fails → NC_FAILED', () async {
+      File('${bin.path}/notify-send').writeAsStringSync('#!/bin/sh\nexit 1\n');
+      final out = await run(_msg('a', 'b'));
+      expect(out.trim().split('\n'), ['NC_FAILED=1', 'NC_SHOWN=0']);
+      final r = NotifyScript.parse(0, out);
+      expect(r.status, DeliveryStatus.failed);
+      expect(r.detail, contains('notify-send a échoué'));
+    });
 
     test('without notify-send → NC_NO_NOTIFY_SEND', () async {
       File('${bin.path}/notify-send').deleteSync();

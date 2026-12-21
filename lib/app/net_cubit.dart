@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:bloc/bloc.dart';
+
 import 'package:netconfig/core/accounting.dart';
 import 'package:netconfig/core/cidr.dart';
 import 'package:netconfig/core/demo.dart';
@@ -16,6 +16,8 @@ import 'package:netconfig/core/text.dart';
 import 'package:netconfig/net/fingerprint.dart';
 import 'package:netconfig/net/net_tools.dart';
 import 'package:netconfig/net/notify.dart';
+
+export 'package:netconfig/core/groups.dart' show newId;
 
 class NetState {
   const NetState({
@@ -61,11 +63,6 @@ class NetState {
 
   DeviceGroup? groupById(String id) =>
       data.groups.where((g) => g.id == id).firstOrNull;
-}
-
-String newId() {
-  final r = Random.secure();
-  return List.generate(8, (_) => r.nextInt(16).toRadixString(16)).join();
 }
 
 /// Sends a message over SSH through connector [c].

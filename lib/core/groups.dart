@@ -1,6 +1,8 @@
 /// Device groups: validation, filtering and sorting rules, without Flutter.
 library;
 
+import 'dart:math';
+
 import 'package:netconfig/core/cidr.dart';
 import 'package:netconfig/core/models.dart';
 import 'package:netconfig/core/text.dart';
@@ -22,6 +24,12 @@ const noGroupKey = '_none';
 
 /// Group ids: 8 lowercase hex digits, as made by `newId()`.
 final groupIdPattern = RegExp(r'^[0-9a-f]{8}$');
+
+/// A fresh id: 8 lowercase hex digits from [Random.secure].
+String newId() {
+  final r = Random.secure();
+  return List.generate(8, (_) => r.nextInt(16).toRadixString(16)).join();
+}
 
 /// A group name on one line, without control or invisible characters.
 String cleanGroupName(String s) => cleanUserText(s);

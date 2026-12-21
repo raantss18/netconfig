@@ -137,6 +137,7 @@ class Store {
             if (m != null) d.messages.add(m);
           }
         }
+        uniqueMessageIds(d.messages, newId);
         capMessages(d.messages);
         _messagesText = jsonEncode(d.messages);
       } else {

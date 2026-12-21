@@ -70,6 +70,33 @@ void main() {
     expect(d.messages.single.id, 'm1');
   });
 
+  test(
+    'missing or repeated ids get a fresh one, unique ids are kept',
+    () async {
+      file('messages.json').writeAsStringSync(
+        jsonEncode([
+          {'title': 'a'},
+          {'title': 'b'},
+          {'id': 'm7', 'title': 'c'},
+          {'id': 'm7', 'title': 'd'},
+          {'id': 42, 'title': 'e'},
+        ]),
+      );
+      final d = await Store(dir).load();
+      final ids = d.messages.map((m) => m.id).toList();
+      expect(d.messages.map((m) => m.title), ['a', 'b', 'c', 'd', 'e']);
+      expect(ids.toSet(), hasLength(5));
+      expect(ids[2], 'm7');
+      for (final i in [0, 1, 3, 4]) {
+        expect(
+          RegExp(r'^[0-9a-f]{8}$').hasMatch(ids[i]),
+          isTrue,
+          reason: ids[i],
+        );
+      }
+    },
+  );
+
   test('round trip; state.json does not get the messages', () async {
     final store = Store(dir);
     final d = await store.load();

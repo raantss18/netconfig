@@ -212,17 +212,16 @@ class _SubnetCard extends StatelessWidget {
                       formatMoney(cost!, currency),
                       style: t.textTheme.titleMedium,
                     ),
-                  IconButton(
-                    key: ValueKey('subnet-message-${sub.id}'),
-                    tooltip: 'Message au sous-réseau',
-                    icon: const Icon(Icons.message_outlined),
-                    onPressed: busy
-                        ? null
-                        : () => MessageDialog.show(
-                            context,
-                            MessageTarget.subnet(sub),
-                          ),
-                  ),
+                  if (!busy)
+                    IconButton(
+                      key: ValueKey('subnet-message-${sub.id}'),
+                      tooltip: 'Message au sous-réseau',
+                      icon: const Icon(Icons.message_outlined),
+                      onPressed: () => MessageDialog.show(
+                        context,
+                        MessageTarget.subnet(sub),
+                      ),
+                    ),
                 ],
               ),
               const SizedBox(height: 12),

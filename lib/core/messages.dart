@@ -281,6 +281,35 @@ class NetMessage {
   };
 }
 
+/// Gives every message of [list] whose id is empty or already used by an
+/// earlier message a fresh id from [newId], so that deleting one message
+/// never deletes another. Changes [list] in place and returns it.
+List<NetMessage> uniqueMessageIds(
+  List<NetMessage> list,
+  String Function() newId,
+) {
+  final seen = <String>{};
+  for (var i = 0; i < list.length; i++) {
+    final m = list[i];
+    if (m.id.isNotEmpty && seen.add(m.id)) continue;
+    var id = newId();
+    while (id.isEmpty || seen.contains(id) || list.any((o) => o.id == id)) {
+      id = newId();
+    }
+    seen.add(id);
+    list[i] = NetMessage(
+      id: id,
+      createdAt: m.createdAt,
+      title: m.title,
+      body: m.body,
+      urgency: m.urgency,
+      target: m.target,
+      deliveries: m.deliveries,
+    );
+  }
+  return list;
+}
+
 /// Limits of the message journal (messages.json).
 const maxMessages = 200;
 const maxDeliveries = 5000;
@@ -405,13 +434,15 @@ if ! command -v notify-send >/dev/null 2>&1; then
 fi
 me=$(id -u)
 n=0
+f=0
+o=0
 for bus in "$R"/*/bus; do
   [ -S "$bus" ] || continue
   uid=${bus#"$R"/}
   uid=${uid%/bus}
   case "$uid" in ''|*[!0-9]*) continue ;; esac
   if [ "$uid" = "$me" ]; then
-    DBUS_SESSION_BUS_ADDRESS="unix:path=$bus" notify-send -a netconfig -u "$U" -- "$T" "$B" && n=$((n+1))
+    if DBUS_SESSION_BUS_ADDRESS="unix:path=$bus" notify-send -a netconfig -u "$U" -- "$T" "$B"; then n=$((n+1)); else f=$((f+1)); fi
   elif [ "$me" = 0 ]; then
     if ! command -v runuser >/dev/null 2>&1; then
       echo NC_NO_RUNUSER
@@ -419,9 +450,13 @@ for bus in "$R"/*/bus; do
     fi
     name=$(id -nu "$uid" 2>/dev/null) || continue
     case "$name" in ''|-*) continue ;; esac
-    runuser -u "$name" -- env "DBUS_SESSION_BUS_ADDRESS=unix:path=$bus" notify-send -a netconfig -u "$U" -- "$T" "$B" && n=$((n+1))
+    if runuser -u "$name" -- env "DBUS_SESSION_BUS_ADDRESS=unix:path=$bus" notify-send -a netconfig -u "$U" -- "$T" "$B"; then n=$((n+1)); else f=$((f+1)); fi
+  else
+    o=$((o+1))
   fi
 done
+[ "$f" = 0 ] || echo "NC_FAILED=$f"
+[ "$o" = 0 ] || echo "NC_OTHER_USER=$o"
 echo "NC_SHOWN=$n"
 ''';
 
@@ -474,7 +509,25 @@ echo "NC_SHOWN=$n"
         'Réponse inattendue de l’appareil.',
       );
     }
+    int marker(String name) =>
+        int.tryParse(
+          RegExp('$name=(\\d+)').firstMatch(output)?.group(1) ?? '',
+        ) ??
+        0;
+    final failed = marker('NC_FAILED');
+    final other = marker('NC_OTHER_USER');
+    final failedText = 'notify-send a échoué dans $failed session(s)';
+    final otherText =
+        '$other session(s) d’autres utilisateurs : connectez-vous en root '
+        'pour les atteindre';
     if (n == 0) {
+      if (failed > 0) {
+        return SendResult(
+          DeliveryStatus.failed,
+          '$failedText.${other > 0 ? ' $otherText.' : ''}',
+        );
+      }
+      if (other > 0) return SendResult(DeliveryStatus.failed, '$otherText.');
       return const SendResult(
         DeliveryStatus.skipped,
         'Aucune session graphique ouverte.',
@@ -482,7 +535,9 @@ echo "NC_SHOWN=$n"
     }
     return SendResult(
       DeliveryStatus.sent,
-      'Affiché dans $n session(s) graphique(s).',
+      'Affiché dans $n session(s) graphique(s).'
+      '${failed > 0 ? ' $failedText.' : ''}'
+      '${other > 0 ? ' $otherText.' : ''}',
     );
   }
 }
