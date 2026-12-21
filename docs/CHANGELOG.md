@@ -5,6 +5,8 @@ version indiquée dans `pubspec.yaml`.
 
 ## [Non publié]
 
+## [0.1.2] — 2026-12-21
+
 - Groupes d'appareils (famille, service, pièce, client…) : un appareil peut appartenir à plusieurs
   groupes, sans que sa configuration ni son adresse IP changent. Filtre par groupe et vue « Par
   groupe » dans l'écran Réseau, sélection de plusieurs appareils (appui long ou « Sélectionner ») pour
