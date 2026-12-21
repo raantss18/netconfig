@@ -19,7 +19,9 @@ commandes en root. Voici ce qui est fait, et ce qui ne l'est pas encore.
   métacaractères). Le script de limitation exécuté en root n'est construit qu'à partir de valeurs
   validées : noms d'interface (`[A-Za-z0-9_.-]`, 15 caractères), plages CIDR re-générées depuis des
   entiers, nombres. Aucun texte venant du réseau (nom d'hôte, nom DHCP, bannière) ni aucun nom saisi
-  n'entre dans une commande. Des tests couvrent ces cas.
+  n'entre dans une commande. La présence d'un outil (`nmap`, `iperf3`, `notify-send`) est
+  vérifiée par une recherche dans `PATH` faite en Dart, sans shell, pour un nom de programme simple
+  (`[A-Za-z0-9._+-]`, 64 caractères au plus). Des tests couvrent ces cas.
 - **Aperçu avant application.** Tout changement sur un équipement est montré intégralement
   (script ou liste des files) et doit être confirmé. En local, l'élévation passe par `pkexec`.
 - **SSH : clé d'hôte épinglée** à la première connexion ; tout changement ultérieur est refusé avec
@@ -29,8 +31,10 @@ commandes en root. Voici ce qui est fait, et ce qui ne l'est pas encore.
 - **Données non fiables.** Les réponses des appareils scannés sont limitées en taille, les
   redirections ne sont pas suivies, aucun identifiant n'est envoyé pendant la reconnaissance, et les
   bannières sont nettoyées avant affichage.
-- **Identifiants.** Stockés dans un fichier séparé, lisible par vous seul (mode 0600 sous Linux,
-  stockage privé de l'application sous Android, exclu des sauvegardes). Les clés Wi-Fi sont masquées
+- **Identifiants et données.** Les identifiants sont stockés dans un fichier séparé. Ce fichier,
+  l'état du réseau (`state.json`) et les copies de fichiers illisibles (`.corrompu`) sont lisibles
+  par vous seul (mode 0600 sous Linux). Sous Android, le stockage privé de l'application est exclu
+  des sauvegardes cloud et du transfert d'un appareil à l'autre. Les clés Wi-Fi sont masquées
   dans les exports de configuration OpenWrt.
 
 ## Limites connues

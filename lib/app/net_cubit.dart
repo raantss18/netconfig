@@ -8,6 +8,7 @@ import 'package:netconfig/core/demo.dart';
 import 'package:netconfig/core/drivers.dart';
 import 'package:netconfig/core/models.dart';
 import 'package:netconfig/core/store.dart';
+import 'package:netconfig/core/text.dart';
 import 'package:netconfig/net/fingerprint.dart';
 import 'package:netconfig/net/net_tools.dart';
 
@@ -227,10 +228,7 @@ class NetCubit extends Cubit<NetState> {
   static const suggestedKey = '_connecteur';
 
   /// Banners come from untrusted devices: keep short printable text only.
-  static String _clean(String s) {
-    final t = s.replaceAll(RegExp(r'[^\x20-\x7E -ɏ]'), ' ').trim();
-    return t.length > 80 ? '${t.substring(0, 80)}…' : t;
-  }
+  static String _clean(String s) => cleanBanner(s);
 
   Future<void> identify(Device d) async {
     if (state.busy != null || state.demo) return;

@@ -6,6 +6,7 @@ import 'package:netconfig/app/net_cubit.dart';
 import 'package:netconfig/core/accounting.dart';
 import 'package:netconfig/core/cidr.dart';
 import 'package:netconfig/core/models.dart';
+import 'package:netconfig/core/topology.dart';
 import 'package:netconfig/ui/common.dart';
 import 'package:netconfig/ui/device_sheet.dart';
 import 'package:netconfig/ui/shell.dart';
@@ -23,33 +24,28 @@ class _Node {
 }
 
 /// Internet → routers → subnets → access points / antennas → devices.
+/// Explicit parents and subnet routers come from [effectiveParents], shared
+/// with the other views.
 _Node buildTree(NetState s) {
-  final devices = [...s.data.devices]..sort((a, b) => compareIp(a.ip, b.ip));
-  final byId = {for (final d in devices) d.id: d};
+  final devices = sortedByIp(s.data.devices);
   final nodes = {for (final d in devices) d.id: _Node('d:${d.id}', device: d)};
-
-  bool hasValidParent(Device d) {
-    // Guard against cycles created by hand-edited parents.
-    final seen = <String>{d.id};
-    var p = d.parentId;
-    while (p != null) {
-      if (!byId.containsKey(p) || !seen.add(p)) return false;
-      p = byId[p]!.parentId;
-    }
-    return d.parentId != null;
-  }
+  final parents = effectiveParents(
+    devices,
+    gateway: s.gateway,
+    subnets: s.data.subnets,
+  );
 
   final root = _Node('internet', internet: true);
   final loose = <Device>[];
   for (final d in devices) {
-    if (hasValidParent(d)) {
-      nodes[d.parentId]!.children.add(nodes[d.id]!);
+    final (parentId, source) = parents[d.id]!;
+    if (source == ParentSource.explicit) {
+      nodes[parentId]!.children.add(nodes[d.id]!);
     } else {
       loose.add(d);
     }
   }
-  final routers = loose.where((d) => d.kind == DeviceKind.router).toList()
-    ..sort((a, b) => a.ip == s.gateway ? -1 : (b.ip == s.gateway ? 1 : 0));
+  final routers = rootRouters(devices, gateway: s.gateway);
   for (final r in routers) {
     root.children.add(nodes[r.id]!);
   }
@@ -62,10 +58,7 @@ _Node buildTree(NetState s) {
         node.children.add(nodes[d.id]!);
       }
     }
-    final owner = routers
-        .where((r) => range?.contains(r.ip) ?? false)
-        .firstOrNull;
-    final parent = owner ?? routers.firstOrNull;
+    final parent = subnetRouterOf(sub, routers);
     (parent == null ? root : nodes[parent.id]!).children.insert(
       parent == null
           ? root.children.length

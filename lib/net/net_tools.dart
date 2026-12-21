@@ -54,10 +54,29 @@ Future<ProcessResult?> _run(
   }
 }
 
+final _commandRe = RegExp(r'^[A-Za-z0-9._+-]+$');
+
+/// True when [name] is a plain program name (no path, no shell syntax).
+bool isValidCommandName(String name) =>
+    name.length <= 64 &&
+    _commandRe.hasMatch(name) &&
+    name != '.' &&
+    name != '..';
+
+/// Looks [name] up in PATH, without any shell.
 Future<bool> hasCommand(String name) async {
-  if (!Platform.isLinux) return false;
-  final r = await _run('sh', ['-c', 'command -v $name']);
-  return r != null && r.exitCode == 0;
+  if (!Platform.isLinux || !isValidCommandName(name)) return false;
+  final path = Platform.environment['PATH'] ?? '';
+  for (final dir in path.split(':')) {
+    if (dir.isEmpty) continue;
+    try {
+      final f = File('$dir/$name');
+      if (f.existsSync() && FileSystemEntity.isFileSync(f.path)) return true;
+    } on Object {
+      // Unreadable directory: keep looking.
+    }
+  }
+  return false;
 }
 
 /// Lists local IPv4 networks. Uses `ip addr` for the real prefix length and
