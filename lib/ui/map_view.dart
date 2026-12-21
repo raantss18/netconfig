@@ -478,8 +478,20 @@ class NetMapViewState extends State<NetMapView> {
   Future<void> _placeHere(Offset local, double accuracyM) async {
     final cubit = context.read<NetCubit>();
     final at = screenToLatLon(local);
-    final devices = sortedByIp(cubit.state.data.devices);
-    if (devices.isEmpty) return;
+    final all = sortedByIp(cubit.state.data.devices);
+    // A sketch never replaces a typed or GPS position: those devices are
+    // moved from their sheet (« Coordonnées »).
+    final devices = [
+      for (final d in all)
+        if (d.position == null || d.position!.sketch) d,
+    ];
+    if (devices.isEmpty) {
+      if (all.isNotEmpty) {
+        toast(context, 'Tous les appareils ont une position saisie.');
+      }
+      return;
+    }
+    final hidden = all.length - devices.length;
     final chosen = await showModalBottomSheet<Device>(
       context: context,
       isScrollControlled: true,
@@ -497,7 +509,9 @@ class NetMapViewState extends State<NetMapView> {
                 title: const Text('Placer un appareil ici'),
                 subtitle: Text(
                   '$at · précision ± ${formatDistance(accuracyM)} '
-                  '(fond schématique)',
+                  '(fond schématique)'
+                  '${hidden > 0 ? '\n$hidden appareil(s) à position saisie '
+                            'non listé(s) : modifier depuis leur fiche.' : ''}',
                 ),
               ),
               for (final d in devices)
@@ -801,14 +815,15 @@ class CoordinatesDialog extends StatefulWidget {
 }
 
 class _CoordinatesDialogState extends State<CoordinatesDialog> {
-  late final _coords = TextEditingController(
-    text: _initialCoords(widget.device.position),
+  late final _initialCoordsText = _initialCoords(widget.device.position);
+  late final _initialAltText = formatAltitudeInput(
+    widget.device.position?.altM,
   );
-  late final _alt = TextEditingController(
-    text: widget.device.position?.altM?.toStringAsFixed(0) ?? '',
-  );
+  late final _coords = TextEditingController(text: _initialCoordsText);
+  late final _alt = TextEditingController(text: _initialAltText);
   String? _coordsError;
   String? _altError;
+  bool _saving = false;
 
   static String _initialCoords(GeoPos? p) => p == null || p.sketch
       ? ''
@@ -822,6 +837,7 @@ class _CoordinatesDialogState extends State<CoordinatesDialog> {
   }
 
   Future<void> _submit() async {
+    if (_saving) return;
     final at = parseCoordinates(_coords.text);
     final altText = _alt.text.trim();
     final alt = altText.isEmpty ? null : parseAltitude(altText);
@@ -832,20 +848,44 @@ class _CoordinatesDialogState extends State<CoordinatesDialog> {
           : null;
     });
     if (at == null || _altError != null) return;
-    final pos = GeoPos.tryCreate(
-      at.lat,
-      at.lon,
-      altM: alt,
-      updated: DateTime.now(),
-    );
-    final ok =
-        pos != null &&
-        await context.read<NetCubit>().setPosition(widget.device, pos);
+    final old = widget.device.position;
+    final sameCoords =
+        old != null &&
+        !old.sketch &&
+        _coords.text.trim() == _initialCoordsText.trim();
+    final sameAlt = altText == _initialAltText.trim();
+    // Unchanged coordinates keep their exact values, source and accuracy;
+    // an unchanged altitude keeps its exact value too.
+    final pos = sameCoords
+        ? GeoPos.tryCreate(
+            old.at.lat,
+            old.at.lon,
+            source: old.source,
+            altM: sameAlt ? old.altM : alt,
+            accuracyM: old.accuracyM,
+            updated: sameAlt ? old.updated : DateTime.now(),
+          )
+        : GeoPos.tryCreate(
+            at.lat,
+            at.lon,
+            altM: sameAlt && old != null ? old.altM : alt,
+            updated: DateTime.now(),
+          );
+    if (pos == null) {
+      setState(() => _coordsError = 'Format non reconnu');
+      return;
+    }
+    setState(() => _saving = true);
+    final ok = await context.read<NetCubit>().setPosition(widget.device, pos);
     if (!mounted) return;
     if (ok) {
+      // Popped once only: _saving stays set while the dialog closes.
       Navigator.pop(context, true);
     } else {
-      setState(() => _coordsError = 'Format non reconnu');
+      setState(() {
+        _saving = false;
+        _coordsError = 'Format non reconnu';
+      });
     }
   }
 
@@ -891,7 +931,10 @@ class _CoordinatesDialogState extends State<CoordinatesDialog> {
           onPressed: () => Navigator.pop(context, false),
           child: const Text('Annuler'),
         ),
-        FilledButton(onPressed: _submit, child: const Text('Enregistrer')),
+        FilledButton(
+          onPressed: _saving ? null : _submit,
+          child: const Text('Enregistrer'),
+        ),
       ],
     );
   }

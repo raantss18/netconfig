@@ -263,6 +263,17 @@ double? parseAltitude(String text) {
   return v;
 }
 
+/// An altitude written for the input field, without rounding to whole
+/// meters (« 1270,5 », « 1300 »), up to the millimeter; '' for null.
+/// [parseAltitude] reads it back.
+String formatAltitudeInput(double? m) {
+  if (m == null || !m.isFinite) return '';
+  var s = m.toStringAsFixed(3);
+  s = s.replaceFirst(RegExp(r'\.?0+$'), '');
+  if (s == '-0') s = '0';
+  return s.replaceAll('.', ',');
+}
+
 const minAltitudeM = -500.0;
 const maxAltitudeM = 9000.0;
 

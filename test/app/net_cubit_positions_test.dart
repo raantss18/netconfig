@@ -52,6 +52,26 @@ void main() {
     expect(back.devices.single.position!.at.lon, 47.5);
   });
 
+  test('a sketch never replaces a typed position', () async {
+    final typed = GeoPos.tryCreate(-18.91, 47.53, altM: 1300)!;
+    expect(await cubit.setPosition(d, typed), isTrue);
+    final before = state().readAsStringSync();
+    expect(await cubit.placeDevice(d, at, sketchAccuracyM: 40), isFalse);
+    expect(d.position!.sketch, isFalse);
+    expect(d.position!.altM, 1300);
+    expect(d.position!.at.lat, -18.91);
+    expect(state().readAsStringSync(), before);
+  });
+
+  test('moving a sketch keeps its altitude', () async {
+    final sk = GeoPos.tryCreate(-18.91, 47.53, altM: 1250.5, sketch: true)!;
+    expect(await cubit.setPosition(d, sk), isTrue);
+    expect(await cubit.placeDevice(d, at, sketchAccuracyM: 40), isTrue);
+    expect(d.position!.sketch, isTrue);
+    expect(d.position!.at.lat, -18.9);
+    expect(d.position!.altM, 1250.5);
+  });
+
   test('placeDevice refuses a negative sketch accuracy', () async {
     expect(await cubit.placeDevice(d, at, sketchAccuracyM: -1), isFalse);
     expect(d.position, isNull);

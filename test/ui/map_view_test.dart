@@ -127,6 +127,10 @@ void main() {
     await tester.longPressAt(topLeft + local);
     await tester.pumpAndSettle();
     expect(find.text('Placer un appareil ici'), findsOneWidget);
+    // Typed positions (gw, ant1, ant2, ap3) are not offered.
+    expect(find.byKey(const ValueKey('place-ant1')), findsNothing);
+    expect(find.byKey(const ValueKey('place-gw')), findsNothing);
+    expect(find.textContaining('4 appareil(s) à position saisie'), findsOne);
     await tester.tap(find.byKey(const ValueKey('place-sw')));
     await tester.pumpAndSettle();
 
@@ -136,6 +140,8 @@ void main() {
     expect(p.at.lon, closeTo(lon, 1e-6));
     expect(p.accuracyM, closeTo(mpp * sketchPickPx, 1e-6));
     expect(find.text('12 appareils · 5 placés · 7 estimés'), findsOneWidget);
+    expect(dev('ant1').position!.sketch, isFalse);
+    expect(dev('ant1').position!.altM, isNotNull);
   });
 
   testWidgets('the mouse wheel zooms in', (tester) async {
@@ -194,6 +200,104 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    testWidgets('a double submission closes the dialog only', (tester) async {
+      await pumpPage(
+        tester,
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (inner) => Scaffold(
+                  body: TextButton(
+                    onPressed: () => CoordinatesDialog.show(inner, dev('imp')),
+                    child: const Text('ouvrir'),
+                  ),
+                ),
+              ),
+            ),
+            child: const Text('page'),
+          ),
+        ),
+      );
+      await tester.tap(find.text('page'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('ouvrir'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('coords-field')),
+        '-18.9137, 47.5361',
+      );
+      // Two submissions before the first save ends (Enter + click).
+      final save = tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Enregistrer'),
+          )
+          .onPressed!;
+      save();
+      save();
+      await tester.pumpAndSettle();
+      expect(find.byType(CoordinatesDialog), findsNothing);
+      // The page below the dialog is still there.
+      expect(find.text('ouvrir'), findsOneWidget);
+      expect(dev('imp').position, isNotNull);
+    });
+
+    testWidgets('saving unchanged keeps altitude, source and accuracy', (
+      tester,
+    ) async {
+      await pumpPage(
+        tester,
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => CoordinatesDialog.show(context, dev('ant1')),
+            child: const Text('ouvrir'),
+          ),
+        ),
+      );
+      final gps = GeoPos.tryCreate(
+        -18.91234567,
+        47.53765432,
+        source: PositionSource.gps,
+        altM: 1270.5,
+        accuracyM: 4,
+      )!;
+      expect(await cubit.setPosition(dev('ant1'), gps), isTrue);
+      await tester.tap(find.text('ouvrir'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('alt-field')))
+            .controller!
+            .text,
+        '1270,5',
+      );
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CoordinatesDialog), findsNothing);
+      final p = dev('ant1').position!;
+      expect(p.altM, 1270.5);
+      expect(p.source, PositionSource.gps);
+      expect(p.accuracyM, 4);
+      expect(p.at.lat, -18.91234567);
+      expect(p.at.lon, 47.53765432);
+    });
+
+    testWidgets('new coordinates make the position typed', (tester) async {
+      await open(tester, 'ant1');
+      await tester.enterText(
+        find.byKey(const ValueKey('coords-field')),
+        '-18.95, 47.55',
+      );
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      final p = dev('ant1').position!;
+      expect(p.source, PositionSource.manual);
+      expect(p.accuracyM, isNull);
+      expect(p.at.lat, -18.95);
+      expect(p.altM, 1300);
+    });
+
     testWidgets('invalid text: Format non reconnu', (tester) async {
       await open(tester, 'imp');
       await submit(tester, '-18.9; rm -rf /', '');
@@ -216,6 +320,27 @@ void main() {
       expect(p.source, PositionSource.manual);
       expect(p.at.lat, closeTo(-18.913611, 1e-6));
     });
+  });
+
+  testWidgets('a sketched position reads « Placée à la main »', (tester) async {
+    await pumpPage(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () => DeviceSheet.show(context, dev('sw')),
+          child: const Text('ouvrir'),
+        ),
+      ),
+    );
+    final at = LatLon.tryCreate(-18.91, 47.53)!;
+    expect(await cubit.placeDevice(dev('sw'), at, sketchAccuracyM: 30), isTrue);
+    await tester.tap(find.text('ouvrir'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Placée à la main sur le fond schématique'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Saisie sur le fond'), findsNothing);
   });
 
   testWidgets('the device sheet shows the position section', (tester) async {

@@ -388,6 +388,8 @@ class NetCubit extends Cubit<NetState> {
   /// Places [d] at [at] by hand. With [sketchAccuracyM], the point was
   /// chosen on the schematic background (approximate). Returns false, and
   /// changes nothing, when the values are invalid or [d] is unknown.
+  /// A sketch never replaces a typed or GPS position (returns false); the
+  /// stored altitude is kept when [altM] is not given.
   Future<bool> placeDevice(
     Device d,
     LatLon at, {
@@ -395,10 +397,12 @@ class NetCubit extends Cubit<NetState> {
     double? sketchAccuracyM,
   }) async {
     if (!_d.devices.contains(d)) return false;
+    final old = d.position;
+    if (sketchAccuracyM != null && old != null && !old.sketch) return false;
     final pos = GeoPos.tryCreate(
       at.lat,
       at.lon,
-      altM: altM,
+      altM: altM ?? old?.altM,
       accuracyM: sketchAccuracyM,
       sketch: sketchAccuracyM != null,
       updated: DateTime.now(),

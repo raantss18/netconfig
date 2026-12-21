@@ -367,11 +367,11 @@ extension on _DeviceSheetState {
         (
           'Source',
           p.sketch
-              ? '${p.source.label} sur le fond schématique'
+              ? 'Placée à la main sur le fond schématique'
               : p.source.label,
         ),
         ('Coordonnées', coords),
-        if (p.altM != null) ('Altitude', '${p.altM!.toStringAsFixed(0)} m'),
+        if (p.altM != null) ('Altitude', '${formatAltitudeInput(p.altM)} m'),
         (
           'Précision',
           p.sketch

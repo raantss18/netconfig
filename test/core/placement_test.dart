@@ -145,6 +145,27 @@ void main() {
     }
   });
 
+  test('antennas placed by IP city give no aiming figures', () {
+    GeoPos city(double lat, double lon) =>
+        GeoPos.tryCreate(lat, lon, source: PositionSource.ipCity)!;
+    final devices = [
+      dev('a', '10.0.0.2', kind: DeviceKind.antenna, at: city(-18.912, 47.537)),
+      dev(
+        'b',
+        '10.0.0.3',
+        kind: DeviceKind.antenna,
+        parent: 'a',
+        at: city(-18.925, 47.563),
+      ),
+    ];
+    final p = placeDevices(devices);
+    expect(p['a']!.surveyed, isFalse);
+    final links = mapLinks(p, effectiveParents(devices));
+    expect(links.single.pointToPoint, isTrue);
+    expect(links.single.hasAiming, isFalse);
+    expect(links.single.fresnelM, isNull);
+  });
+
   test('a sketched antenna gives no aiming figures', () {
     final devices = [
       dev('a', '10.0.0.2', kind: DeviceKind.antenna, at: pos(-18.912, 47.537)),

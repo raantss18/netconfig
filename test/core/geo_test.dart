@@ -196,6 +196,17 @@ void main() {
   });
 
   group('parseAltitude', () {
+    test('formatAltitudeInput keeps decimals and reads back', () {
+      expect(formatAltitudeInput(null), '');
+      expect(formatAltitudeInput(1300), '1300');
+      expect(formatAltitudeInput(1270.5), '1270,5');
+      expect(formatAltitudeInput(-12.25), '-12,25');
+      expect(formatAltitudeInput(-0.0001), '0');
+      for (final v in [1270.5, -499.875, 9000.0, 0.001]) {
+        expect(parseAltitude(formatAltitudeInput(v)), v);
+      }
+    });
+
     test('accepts finite values in range', () {
       expect(parseAltitude('1300'), 1300);
       expect(parseAltitude(' 1 270,5 '), 1270.5);
