@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:netconfig/core/models.dart';
+import 'package:netconfig/core/speed.dart';
 import 'package:netconfig/core/store.dart';
 
 const _connectors = [
@@ -47,8 +48,14 @@ void main() {
   test('a 0.1.1 state.json loads entirely and saves back unchanged', () async {
     writeFixture();
     final original = read(state)! as Map<String, dynamic>;
-    // This version adds an empty 'groups' list; 0.1.1 ignores it.
-    final saved = {...original, 'groups': <Object>[]};
+    // This version adds empty 'groups' and 'measurements' lists and the
+    // default speed settings; 0.1.1 ignores them.
+    final saved = {
+      ...original,
+      'groups': <Object>[],
+      'measurements': <Object>[],
+      'speed': const SpeedSettings().toJson(),
+    };
     final d = await Store(dir).load();
     expect(d.devices.map((x) => x.id), [
       '3fa1c2d4',

@@ -14,6 +14,7 @@ import 'package:netconfig/ui/connectors_page.dart';
 import 'package:netconfig/ui/groups_ui.dart';
 import 'package:netconfig/ui/map_view.dart';
 import 'package:netconfig/ui/message_dialog.dart';
+import 'package:netconfig/ui/speed_page.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Opens the device's own web interface in the browser.
@@ -183,6 +184,12 @@ class _DeviceSheetState extends State<DeviceSheet> {
                       ),
                     ),
                   ActionChip(
+                    key: const ValueKey('device-speed'),
+                    avatar: const Icon(Icons.speed, size: 18),
+                    label: const Text('Tester le débit'),
+                    onPressed: () => SpeedTestDialog.show(context, d),
+                  ),
+                  ActionChip(
                     key: const ValueKey('device-message'),
                     avatar: const Icon(Icons.message_outlined, size: 18),
                     label: const Text('Envoyer un message'),
@@ -251,6 +258,8 @@ class _DeviceSheetState extends State<DeviceSheet> {
                 ),
               const SizedBox(height: 14),
               _position(context, cubit),
+              const SizedBox(height: 14),
+              LatestMeasurements(device: d),
               const Divider(height: 28),
               TextField(
                 controller: _name,

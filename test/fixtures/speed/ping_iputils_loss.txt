@@ -1,0 +1,14 @@
+PING 192.168.1.1 (192.168.1.1) 30000(30028) bytes of data.
+30008 bytes from 192.168.1.1: icmp_seq=1 ttl=64 time=2.29 ms
+30008 bytes from 192.168.1.1: icmp_seq=2 ttl=64 time=2.80 ms
+30008 bytes from 192.168.1.1: icmp_seq=3 ttl=64 time=5.19 ms
+30008 bytes from 192.168.1.1: icmp_seq=4 ttl=64 time=3.07 ms
+30008 bytes from 192.168.1.1: icmp_seq=5 ttl=64 time=7.05 ms
+30008 bytes from 192.168.1.1: icmp_seq=6 ttl=64 time=5.26 ms
+30008 bytes from 192.168.1.1: icmp_seq=7 ttl=64 time=4.83 ms
+30008 bytes from 192.168.1.1: icmp_seq=8 ttl=64 time=2.15 ms
+30008 bytes from 192.168.1.1: icmp_seq=9 ttl=64 time=2.18 ms
+
+--- 192.168.1.1 ping statistics ---
+10 packets transmitted, 9 received, 10% packet loss, time 1806ms
+rtt min/avg/max/mdev = 2.146/3.866/7.051/1.659 ms

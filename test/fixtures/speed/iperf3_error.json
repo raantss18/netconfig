@@ -1,0 +1,11 @@
+{
+	"start":	{
+		"connected":	[],
+		"version":	"iperf 3.22.1",
+		"system_info":	"Linux netconfig-test 7.3.7-arch1-1 #1 SMP PREEMPT_DYNAMIC Fri, 04 Dec 2026 16:41:30 +0000 x86_64"
+	},
+	"intervals":	[],
+	"end":	{
+	},
+	"error":	"unable to connect to server - server may have stopped running or use a different port, firewall issue, etc.: Connection refused"
+}

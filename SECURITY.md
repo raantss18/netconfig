@@ -5,7 +5,8 @@ commandes en root. Voici ce qui est fait, et ce qui ne l'est pas encore.
 
 ## Mesures en place
 
-- **Local uniquement.** Aucune télémétrie, aucun compte, aucun serveur. L'application ne contacte que
+- **Local uniquement.** Aucune télémétrie, aucun compte, aucun serveur distant (la page de test
+  locale, ouverte à la demande et pour un temps limité, est décrite plus bas). L'application ne contacte que
   les adresses que vous scannez et les équipements que vous configurez. Seule exception : la recherche
   de mise à jour, qui lit un fichier sur GitHub une fois par jour sans rien envoyer d'autre, et que
   vous pouvez désactiver dans « À propos et mises à jour ».
@@ -58,6 +59,36 @@ commandes en root. Voici ce qui est fait, et ce qui ne l'est pas encore.
   / OpenWrt (SSH) » dont l'adresse est exactement celle de l'appareil. Le journal
   (`messages.json`, 0600) garde 200 messages et 5000 résultats au plus ; un fichier illisible donne
   un journal vide sans toucher aux appareils ni aux connecteurs. En démo, rien n'est envoyé.
+
+- **Test de débit (local).** Aucun test ne contacte Internet : la latence vise la passerelle ou
+  un appareil du réseau, iperf3 un appareil du réseau. `ping` et `iperf3` reçoivent une liste
+  d'arguments ; la cible doit être une adresse IPv4 écrite en chiffres, le port iperf3 entre 1024
+  et 65535, la durée de 1 à 30 s, le nombre de flux de 1 à 8 ; iperf3 est arrêté s'il dépasse la
+  durée de 10 s. Le port est sondé (connexion TCP de 900 ms) avant le test. Le client HTTP de test
+  ne suit pas les redirections, ne décompresse rien, compte les octets reçus tels quels et s'arrête
+  sur un volume ou une durée ; une adresse de serveur de test n'est acceptée que si elle fait au
+  plus 200 caractères, sans identifiants, requête ni fragment, avec un chemin
+  `[A-Za-z0-9._~/-]` terminé par `/`, en `https`, ou en `http` vers une adresse privée RFC 1918
+  seulement (jamais 100.64/10 ni 169.254/16). L'historique garde 500 mesures, dont 100 au plus
+  venant d'un navigateur ; une mesure illisible dans `state.json` est ignorée sans toucher au reste.
+- **Page de test locale (port d'écoute temporaire).** C'est la seule fois où netconfig écoute sur
+  le réseau, et seulement à votre demande (Outils → Débit → Autre appareil). Ce n'est pas un
+  serveur distant : la page s'ouvre sur UNE adresse privée de cette machine (interfaces `docker*`,
+  `br-*`, `virbr*`, `veth*` exclues), pour 5, 10 ou 30 minutes, puis se ferme seule ; elle se
+  ferme aussi en entrant dans la démo ou en la quittant, et une bannière la signale tant qu'elle est
+  ouverte. L'adresse contient un jeton aléatoire de 128 bits (comparé en temps constant) ; sans
+  lui, ou avec un en-tête `Host` différent de l'adresse ouverte, la réponse est 404. Seuls les
+  clients du réseau local de l'adresse choisie et des sous-réseaux privés (RFC 1918) que vous avez
+  déclarés sont servis, les autres reçoivent 403 ; cette liste est montrée avant l'ouverture et
+  une plage publique n'y entre jamais. Chaque réponse porte une politique de sécurité stricte
+  (`default-src 'none'`, scripts, styles et connexions de même origine seulement, ni cadre ni
+  formulaire), `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`,
+  `nosniff` et `no-store`, sans en-tête CORS. Limites : connexion inactive fermée après 10 s,
+  30 s par requête, 4 requêtes simultanées par client et 8 en tout, 50 Mo par requête, 1 Go par
+  ouverture ; un résultat fait 4 Ko au plus, 20 par ouverture et 3 par minute et par client. Les
+  valeurs reçues sont bornées, la description du navigateur est nettoyée, et le résultat est
+  enregistré comme « déclaré par l'appareil ». Rien de ce qui est reçu n'entre dans une commande.
+  Sous Android, la page n'a pas été essayée.
 
 ## Limites connues
 

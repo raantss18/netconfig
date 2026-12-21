@@ -9,6 +9,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:netconfig/app/net_cubit.dart';
+import 'package:netconfig/app/speed_page_cubit.dart';
 import 'package:netconfig/ui/shell.dart';
 import 'package:netconfig/update/updater.dart';
 
@@ -48,6 +49,7 @@ void main() {
       MultiBlocProvider(
         providers: [
           BlocProvider.value(value: cubit),
+          BlocProvider(create: (_) => SpeedPageCubit(cubit)),
           BlocProvider(
             create: (_) => UpdateCubit(dataDir: null, cacheDir: null),
           ),

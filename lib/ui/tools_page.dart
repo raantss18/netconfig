@@ -6,12 +6,14 @@ import 'package:netconfig/ui/common.dart';
 import 'package:netconfig/ui/device_sheet.dart';
 import 'package:netconfig/ui/message_dialog.dart';
 import 'package:netconfig/ui/shell.dart';
+import 'package:netconfig/ui/speed_page.dart';
 
 enum _Tool {
   ping('Ping', Icons.network_ping),
   trace('Route', Icons.route),
   ports('Ports', Icons.door_sliding_outlined),
   nmap('nmap', Icons.radar),
+  speed('Débit', Icons.speed),
   messages('Messages', Icons.message_outlined);
 
   const _Tool(this.label, this.icon);
@@ -77,7 +79,7 @@ class _ToolsPageState extends State<ToolsPage> {
               ),
       ),
       _Tool.nmap => nmapStream(target, _preset),
-      _Tool.messages => const Stream<String>.empty(),
+      _Tool.speed || _Tool.messages => const Stream<String>.empty(),
     };
     setState(() {
       _out
@@ -100,7 +102,7 @@ class _ToolsPageState extends State<ToolsPage> {
       title: 'Outils',
       subtitle:
           'Diagnostic : ping, route, ports'
-          '${_hasNmap ? ', nmap' : ''} ; journal des messages',
+          '${_hasNmap ? ', nmap' : ''} ; débit local ; journal des messages',
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
         child: Column(
@@ -126,6 +128,8 @@ class _ToolsPageState extends State<ToolsPage> {
             const SizedBox(height: 12),
             if (_tool == _Tool.messages)
               const Expanded(child: MessageJournal())
+            else if (_tool == _Tool.speed)
+              const Expanded(child: SpeedTestPanel())
             else ...[
               Row(
                 children: [

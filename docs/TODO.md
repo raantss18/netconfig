@@ -60,6 +60,10 @@ Légende : `[x]` fait · `[ ]` à faire · **(M)** nécessite du matériel pour 
       routeur/passerelle via son connecteur (iperf3, bandwidth-test MikroTik, speedtest OpenWrt) ;
       test entre deux points du réseau (iperf3) ; pour un appareil tiers, page de test locale à ouvrir
       dans son navigateur ; historique des mesures par sous-réseau.
+      *Incrément 5a fait (sans aucun appel Internet) : latence de la passerelle, iperf3 entre deux
+      points du LAN, page de test locale (temporaire, à jeton ; non essayée sur Android),
+      historique dans Outils → Débit, fiche appareil et carte de sous-réseau. Restent le test vers
+      Internet (5b, à décider : second appel extérieur) et le test depuis un routeur.*
 - [ ] **Message affiché sur l'écran d'un appareil, d'un groupe ou d'un sous-réseau** :
       appareils où netconfig est installé (notification locale, Android et Linux) ; portail captif /
       page d'information poussée par la passerelle pour un sous-réseau entier ; notification de bureau

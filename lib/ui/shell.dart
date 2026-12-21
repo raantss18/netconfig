@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:netconfig/app/net_cubit.dart';
 import 'package:netconfig/ui/common.dart';
 import 'package:netconfig/ui/connectors_page.dart';
+import 'package:netconfig/ui/speed_page.dart';
 import 'package:netconfig/ui/subnets_page.dart';
 import 'package:netconfig/ui/tools_page.dart';
 import 'package:netconfig/ui/tree_page.dart';
@@ -61,6 +62,7 @@ class _ShellState extends State<Shell> {
                 ],
               ),
             const UpdateBanner(),
+            const SpeedPageBanner(),
             if (s.busy != null) ...[
               LinearProgressIndicator(value: s.progress),
               Padding(

@@ -6,6 +6,7 @@ import 'package:netconfig/core/accounting.dart';
 import 'package:netconfig/core/groups.dart';
 import 'package:netconfig/core/messages.dart';
 import 'package:netconfig/core/models.dart';
+import 'package:netconfig/core/speed.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// Everything netconfig knows, kept on this device only.
@@ -25,6 +26,13 @@ class NetData {
   /// Journal of the messages sent, oldest first (messages.json, not
   /// state.json).
   List<NetMessage> messages = [];
+
+  /// Speed and latency measurements, oldest first (capped, see
+  /// [capMeasurements]).
+  List<Measurement> measurements = [];
+
+  /// Settings of the speed tests.
+  SpeedSettings speed = const SpeedSettings();
 
   /// Top-level keys of state.json this version does not know, written back
   /// unchanged so that a newer version loses nothing because of this one.
@@ -47,6 +55,8 @@ class Store {
     'ledger',
     'enforced',
     'groups',
+    'measurements',
+    'speed',
   ];
 
   static Future<Store> open() async =>
@@ -112,6 +122,18 @@ class Store {
         }, <DeviceGroup>[]),
         d.devices.map((x) => x.id),
       );
+      d
+        ..measurements = section(main, 'measurements', (raw) {
+          final out = <Measurement>[];
+          if (raw is List) {
+            for (final e in raw) {
+              final m = Measurement.tryFromJson(e);
+              if (m != null) out.add(m);
+            }
+          }
+          return capMeasurements(out);
+        }, <Measurement>[])
+        ..speed = SpeedSettings.tryFromJson(main['speed']);
     }
     // (b) Connectors, in their own file and their own try.
     try {
@@ -209,6 +231,8 @@ class Store {
         'ledger': d.ledger,
         'enforced': d.enforced.toList(),
         'groups': d.groups,
+        'measurements': capMeasurements(d.measurements),
+        'speed': d.speed,
       }),
       private: true,
     );

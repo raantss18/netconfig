@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:netconfig/core/messages.dart';
 import 'package:netconfig/core/models.dart';
+import 'package:netconfig/core/speed.dart';
 import 'package:netconfig/core/store.dart';
 
 /// Address of « this machine » in the demo (the « Poste comptabilité »).
@@ -256,5 +257,116 @@ NetData demoData() {
       d.ledger.add(id, day, Traffic(down, down ~/ 6));
     });
   }
+  d.measurements = demoMeasurements(now);
   return d;
+}
+
+/// About twenty measurements over the last two weeks (Random(7)), oldest
+/// first: gateway latency and iperf3 from the « Poste comptabilité », one
+/// browser result from tel1 and one failure.
+List<Measurement> demoMeasurements(DateTime now) {
+  final rnd = Random(7);
+  final out = <Measurement>[];
+  var n = 0;
+  String id() => 'b${(++n).toString().padLeft(7, '0')}';
+  const local = {'Adresse locale': demoLocalIp};
+  for (var i = 0; i < 10; i++) {
+    final lat = 0.8 + rnd.nextDouble() * 2.5;
+    out.add(
+      Measurement(
+        id: id(),
+        at: now.subtract(Duration(days: 13 - i, hours: rnd.nextInt(8))),
+        kind: MeasureKind.local,
+        target: 'Passerelle 192.168.10.1',
+        deviceId: 'gw',
+        subnetId: 'bureau',
+        latencyMs: lat,
+        jitterMs: lat * (0.1 + rnd.nextDouble() * 0.3),
+        lossPct: i == 6 ? 5 : 0,
+        details: {'Outil': 'ping', 'Envois': '20', ...local},
+      ),
+    );
+  }
+  for (var i = 0; i < 6; i++) {
+    out.add(
+      Measurement(
+        id: id(),
+        at: now.subtract(Duration(days: 12 - i * 2, hours: 2)),
+        kind: MeasureKind.lan,
+        target: 'Serveur de fichiers:5201',
+        deviceId: 'srv',
+        subnetId: 'bureau',
+        downKbps: 780000 + rnd.nextInt(150000),
+        upKbps: 650000 + rnd.nextInt(200000),
+        details: {
+          'Outil': 'iperf3',
+          'Flux': '4',
+          'Durée': '10 s par sens',
+          ...local,
+        },
+      ),
+    );
+  }
+  out
+    ..add(
+      Measurement(
+        id: id(),
+        at: now.subtract(const Duration(days: 3, hours: 5)),
+        kind: MeasureKind.local,
+        target: 'Wi-Fi invités',
+        deviceId: 'ap3',
+        subnetId: 'bureau',
+        latencyMs: 4.6,
+        jitterMs: 1.9,
+        lossPct: 0,
+        details: const {'Outil': 'ping', 'Envois': '20', ...local},
+      ),
+    )
+    ..add(
+      Measurement(
+        id: id(),
+        at: now.subtract(const Duration(days: 2, hours: 1)),
+        kind: MeasureKind.local,
+        target: 'Imprimante',
+        deviceId: 'imp',
+        subnetId: 'bureau',
+        lossPct: 100,
+        error: 'Aucune réponse au ping.',
+        details: const {'Outil': 'ping', 'Envois': '20', ...local},
+      ),
+    )
+    ..add(
+      Measurement(
+        id: id(),
+        at: now.subtract(const Duration(days: 1, hours: 4)),
+        kind: MeasureKind.browser,
+        target: 'Téléphone Miora',
+        deviceId: 'tel1',
+        subnetId: 'famille',
+        sourceIp: '192.168.20.31',
+        downKbps: 38200 + rnd.nextInt(3000),
+        upKbps: 12400 + rnd.nextInt(2000),
+        latencyMs: 9.8,
+        jitterMs: 3.1,
+        lossPct: 0,
+        details: const {
+          'Source': 'déclaré par l’appareil',
+          'Navigateur': 'Mozilla/5.0 (Linux; Android 14) Chrome/131.0',
+        },
+      ),
+    )
+    ..add(
+      Measurement(
+        id: id(),
+        at: now.subtract(const Duration(hours: 6)),
+        kind: MeasureKind.lan,
+        target: 'Serveur de fichiers:5201',
+        deviceId: 'srv',
+        subnetId: 'bureau',
+        downKbps: 902000,
+        upKbps: 871000,
+        details: const {'Outil': 'iperf3', 'Flux': '4', ...local},
+      ),
+    );
+  return out;
 }

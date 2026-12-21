@@ -5,9 +5,11 @@ import 'package:netconfig/core/accounting.dart';
 import 'package:netconfig/core/cidr.dart';
 import 'package:netconfig/core/messages.dart';
 import 'package:netconfig/core/models.dart';
+import 'package:netconfig/core/speed.dart';
 import 'package:netconfig/ui/common.dart';
 import 'package:netconfig/ui/message_dialog.dart';
 import 'package:netconfig/ui/shell.dart';
+import 'package:netconfig/ui/speed_page.dart';
 
 class SubnetsPage extends StatelessWidget {
   const SubnetsPage({required this.openConnectors, super.key});
@@ -123,6 +125,9 @@ class SubnetsPage extends StatelessWidget {
                           .length,
                       readOnly: s.demo,
                       busy: s.busy != null,
+                      measured:
+                          s.lastFor(subnetId: sub.id) ??
+                          s.lastFor(subnetId: sub.id, includeBrowser: true),
                     );
                   },
                 ),
@@ -142,7 +147,12 @@ class _SubnetCard extends StatelessWidget {
     required this.readOnly,
     this.busy = false,
     this.cost,
+    this.measured,
   });
+
+  /// Latest measured rate in this subnet (a browser one only when no
+  /// other exists).
+  final Measurement? measured;
 
   final Subnet sub;
   final Color color;
@@ -257,6 +267,27 @@ class _SubnetCard extends StatelessWidget {
                   chip(Icons.south, formatRate(sub.downKbps)),
                   chip(Icons.north, formatRate(sub.upKbps)),
                   chip(Icons.low_priority, 'Priorité ${sub.priority}'),
+                  Tooltip(
+                    message: measured == null
+                        ? 'Aucune mesure de débit'
+                        : 'Dernière mesure : ${measured!.target}'
+                              '${measured!.kind == MeasureKind.browser ? ' (déclaré par l’appareil)' : ''}',
+                    child: Chip(
+                      key: ValueKey('subnet-speed-${sub.id}'),
+                      avatar: const Icon(Icons.speed, size: 16),
+                      label: Text(formatKbps(measured?.downKbps)),
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                    ),
+                  ),
+                  ActionChip(
+                    key: ValueKey('subnet-measures-${sub.id}'),
+                    avatar: const Icon(Icons.query_stats, size: 16),
+                    label: const Text('Mesures'),
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    onPressed: () => MeasurementsDialog.show(context, sub),
+                  ),
                   if (sub.quotaGb != null)
                     chip(Icons.rule, sub.quotaAction.label),
                   if (over)

@@ -1,0 +1,243 @@
+import 'dart:async';
+
+import 'package:bloc/bloc.dart';
+import 'package:netconfig/app/net_cubit.dart';
+import 'package:netconfig/core/models.dart';
+import 'package:netconfig/core/speed.dart';
+import 'package:netconfig/net/speed_tools.dart';
+
+class SpeedTestState {
+  const SpeedTestState({
+    this.running = false,
+    this.phase,
+    this.message,
+    this.last,
+    this.hasIperf3 = false,
+  });
+
+  final bool running;
+
+  /// What is being measured, while [running].
+  final String? phase;
+
+  /// Why the last test could not run or failed.
+  final String? message;
+
+  /// Measurement recorded by the last test.
+  final Measurement? last;
+  final bool hasIperf3;
+
+  SpeedTestState copyWith({
+    bool? running,
+    String? phase,
+    String? message,
+    Measurement? last,
+    bool? hasIperf3,
+  }) => SpeedTestState(
+    running: running ?? this.running,
+    phase: phase,
+    message: message,
+    last: last ?? this.last,
+    hasIperf3: hasIperf3 ?? this.hasIperf3,
+  );
+}
+
+/// Runs one speed test at a time from this machine, for one screen. Only
+/// LAN traffic: pings to the gateway or a device, iperf3 to a device.
+class SpeedTestCubit extends Cubit<SpeedTestState> {
+  SpeedTestCubit(this._host, {SpeedEngine? engine})
+    : _engine = engine ?? IoSpeedEngine(),
+      super(const SpeedTestState());
+
+  final MeasurementHost _host;
+  final SpeedEngine _engine;
+
+  static const demoRefusal = 'Indisponible en démonstration.';
+
+  /// Looks for iperf3 (hidden source when absent).
+  Future<void> init() async {
+    final has = await _engine.hasIperf3();
+    if (!isClosed) emit(state.copyWith(hasIperf3: has));
+  }
+
+  void _say(String message) {
+    if (!isClosed) emit(state.copyWith(running: false, message: message));
+  }
+
+  /// Error that prevents any test now, or null.
+  String? _refusal() {
+    final s = _host.state;
+    if (s.demo) return demoRefusal;
+    if (s.busy != null || state.running) return 'Une autre tâche est en cours.';
+    return null;
+  }
+
+  SpeedSettings get _settings => _host.state.data.speed;
+
+  /// Latency, jitter and loss to the gateway.
+  Future<Measurement?> runGateway() {
+    final gw = _host.state.gateway;
+    if (gw == null) {
+      final refusal = _refusal();
+      _say(refusal ?? 'Passerelle inconnue : aucune route par défaut.');
+      return Future.value();
+    }
+    return _latency(gw, 'Passerelle $gw');
+  }
+
+  /// Latency, jitter and loss to device [d].
+  Future<Measurement?> runLatency(Device d) => _latency(d.ip, d.label);
+
+  Future<Measurement?> _latency(String ip, String label) async {
+    final refusal = _refusal();
+    if (refusal != null) {
+      _say(refusal);
+      return null;
+    }
+    if (!isValidSpeedHost(ip)) {
+      _say('Adresse invalide : $ip');
+      return null;
+    }
+    emit(state.copyWith(running: true, phase: 'Latence vers $label…'));
+    Measurement m;
+    final id = _deviceId(ip);
+    try {
+      final samples = await _engine.pingSamples(
+        ip,
+        count: _settings.profile.pings,
+      );
+      final st = computeLinkStats(samples);
+      m = Measurement(
+        id: newId(),
+        at: DateTime.now(),
+        kind: MeasureKind.local,
+        target: label,
+        deviceId: id,
+        latencyMs: st.avgMs,
+        jitterMs: st.jitterMs,
+        lossPct: st.lossPct,
+        error: st.received == 0 ? 'Aucune réponse au ping.' : null,
+        details: {
+          'Outil': 'ping',
+          'Envois': '${st.sent}',
+          if (st.minMs != null)
+            'Min / max':
+                '${st.minMs!.toStringAsFixed(1)} / '
+                '${st.maxMs!.toStringAsFixed(1)} ms',
+        },
+      );
+    } on Object catch (e) {
+      m = _failure(MeasureKind.local, label, id, '$e');
+    }
+    return await _record(m);
+  }
+
+  /// Throughput between this machine and an iperf3 server ([target] must
+  /// be an IPv4 address, [port] 1024–65535). The port is probed first.
+  Future<Measurement?> runIperf(String target, int port) async {
+    final refusal = _refusal();
+    if (refusal != null) {
+      _say(refusal);
+      return null;
+    }
+    if (!isValidSpeedHost(target)) {
+      _say('Adresse IPv4 invalide.');
+      return null;
+    }
+    if (!isValidIperfPort(port)) {
+      _say('Port invalide : de 1024 à 65535.');
+      return null;
+    }
+    emit(state.copyWith(running: true, phase: 'Recherche d’iperf3…'));
+    if (!await _engine.hasIperf3()) {
+      _say('iperf3 n’est pas installé sur cette machine.');
+      return null;
+    }
+    emit(state.copyWith(running: true, phase: 'Connexion à $target:$port…'));
+    if (!await _engine.probePort(target, port)) {
+      _say(
+        'Aucun serveur iperf3 ne répond sur $target:$port. Lancez '
+        '« iperf3 -s » sur l’appareil.',
+      );
+      return null;
+    }
+    final id = _deviceId(target);
+    final label =
+        _host.state.data.devices
+            .where((d) => d.ip == target)
+            .firstOrNull
+            ?.label ??
+        target;
+    final p = _settings.profile;
+    final streams = _settings.streams;
+    Measurement m;
+    try {
+      emit(state.copyWith(running: true, phase: 'Envoi vers $label…'));
+      final up = await _engine.iperf(
+        target,
+        port,
+        seconds: p.seconds,
+        streams: streams,
+      );
+      emit(state.copyWith(running: true, phase: 'Réception depuis $label…'));
+      final down = await _engine.iperf(
+        target,
+        port,
+        seconds: p.seconds,
+        streams: streams,
+        reverse: true,
+      );
+      final error = up.error ?? down.error;
+      m = Measurement(
+        id: newId(),
+        at: DateTime.now(),
+        kind: MeasureKind.lan,
+        target: '$label:$port',
+        deviceId: id,
+        downKbps: down.receivedKbps,
+        upKbps: up.receivedKbps,
+        error: error,
+        details: {
+          'Outil': 'iperf3',
+          'Flux': '$streams',
+          'Durée': '${p.seconds} s par sens',
+          if (up.retransmits != null) 'Retransmissions': '${up.retransmits}',
+        },
+      );
+    } on Object catch (e) {
+      m = _failure(MeasureKind.lan, target, id, '$e');
+    }
+    return await _record(m);
+  }
+
+  String? _deviceId(String ip) =>
+      _host.state.data.devices.where((d) => d.ip == ip).firstOrNull?.id;
+
+  Measurement _failure(
+    MeasureKind kind,
+    String target,
+    String? deviceId,
+    String error,
+  ) => Measurement(
+    id: newId(),
+    at: DateTime.now(),
+    kind: kind,
+    target: target,
+    deviceId: deviceId,
+    error: error,
+  );
+
+  Future<Measurement?> _record(Measurement m) async {
+    final saved = await _host.addMeasurement(m);
+    if (!isClosed) {
+      emit(
+        SpeedTestState(
+          last: saved,
+          message: saved.error,
+          hasIperf3: state.hasIperf3,
+        ),
+      );
+    }
+    return saved;
+  }
+}

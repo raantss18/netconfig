@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:netconfig/app/net_cubit.dart';
+import 'package:netconfig/app/speed_page_cubit.dart';
 import 'package:netconfig/core/store.dart';
 import 'package:netconfig/ui/shell.dart';
 import 'package:netconfig/update/updater.dart';
@@ -50,6 +51,10 @@ class App extends StatelessWidget {
             unawaited(cubit.init());
             return cubit;
           },
+        ),
+        // The local test page: closed when the demo is entered or left.
+        BlocProvider(
+          create: (context) => SpeedPageCubit(context.read<NetCubit>()),
         ),
         BlocProvider(
           create: (_) {

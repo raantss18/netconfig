@@ -11,6 +11,7 @@ import 'package:netconfig/core/geo.dart';
 import 'package:netconfig/core/groups.dart';
 import 'package:netconfig/core/messages.dart';
 import 'package:netconfig/core/models.dart';
+import 'package:netconfig/core/speed.dart';
 import 'package:netconfig/core/store.dart';
 import 'package:netconfig/core/text.dart';
 import 'package:netconfig/net/fingerprint.dart';
@@ -63,6 +64,58 @@ class NetState {
 
   DeviceGroup? groupById(String id) =>
       data.groups.where((g) => g.id == id).firstOrNull;
+
+  /// Measurements of a device or of a subnet (or all), newest first.
+  List<Measurement> measurementsOf({String? deviceId, String? subnetId}) => [
+    for (final m in data.measurements.reversed)
+      if ((deviceId == null || m.deviceId == deviceId) &&
+          (subnetId == null || m.subnetId == subnetId))
+        m,
+  ];
+
+  /// Latest successful measurement with a download rate; the rates
+  /// declared by a browser are left out unless [includeBrowser].
+  Measurement? lastFor({
+    String? deviceId,
+    String? subnetId,
+    bool includeBrowser = false,
+  }) => measurementsOf(deviceId: deviceId, subnetId: subnetId)
+      .where(
+        (m) =>
+            m.downKbps != null &&
+            !m.failed &&
+            (includeBrowser || m.kind != MeasureKind.browser),
+      )
+      .firstOrNull;
+
+  /// The device that is this machine, when it is in the list.
+  Device? get thisMachine {
+    final ips = demo
+        ? {demoLocalIp}
+        : {for (final n in localNets) n.address};
+    return data.devices.where((d) => ips.contains(d.ip)).firstOrNull;
+  }
+
+  /// The local network through which the gateway is reached (the first
+  /// one when unknown). In the demo, the « Poste comptabilité ».
+  LocalNet? get lanForGateway {
+    if (demo) {
+      return LocalNet('eth0', demoLocalIp, Cidr.tryParse('192.168.10.0/24')!);
+    }
+    final gw = gateway;
+    return localNets.where((n) => gw != null && n.cidr.contains(gw))
+            .firstOrNull ??
+        localNets.firstOrNull;
+  }
+}
+
+/// What the speed cubits need of [NetCubit]; faked in tests.
+abstract interface class MeasurementHost {
+  NetState get state;
+  Stream<NetState> get stream;
+
+  /// Records [m] (subnet and local address filled in); returns it.
+  Future<Measurement> addMeasurement(Measurement m);
 }
 
 /// Sends a message over SSH through connector [c].
@@ -81,7 +134,7 @@ class PlannedDelivery {
   bool get reachable => choice.channel.reachable && sameHostAs == null;
 }
 
-class NetCubit extends Cubit<NetState> {
+class NetCubit extends Cubit<NetState> implements MeasurementHost {
   NetCubit(
     this._store, {
     LocalNotifier? notifier,
@@ -593,6 +646,49 @@ class NetCubit extends Cubit<NetState> {
 
   Future<void> clearMessages() async {
     _d.messages.clear();
+    await _save();
+    _emit(keepBusy: true);
+  }
+
+  // ----------------------------------------------------- measurements ----
+  // Speed tests run in SpeedTestCubit and SpeedPageCubit; only their
+  // results are kept here.
+
+  @override
+  Future<Measurement> addMeasurement(Measurement m) async {
+    if (m.subnetId == null) {
+      final source = m.sourceIp;
+      if (source != null) {
+        m.subnetId = state.subnetOf(source)?.id;
+      } else {
+        final lan = state.lanForGateway;
+        if (lan != null) {
+          m.subnetId = state.subnetOf(lan.address)?.id;
+          m.details['Adresse locale'] = lan.address;
+        }
+      }
+    }
+    _d.measurements.add(m);
+    capMeasurements(_d.measurements);
+    await _save();
+    _emit(keepBusy: true);
+    return m;
+  }
+
+  Future<void> deleteMeasurement(String id) async {
+    _d.measurements.removeWhere((m) => m.id == id);
+    await _save();
+    _emit(keepBusy: true);
+  }
+
+  Future<void> clearMeasurements() async {
+    _d.measurements.clear();
+    await _save();
+    _emit(keepBusy: true);
+  }
+
+  Future<void> saveSpeedSettings(SpeedSettings s) async {
+    _d.speed = SpeedSettings.tryFromJson(s.toJson());
     await _save();
     _emit(keepBusy: true);
   }

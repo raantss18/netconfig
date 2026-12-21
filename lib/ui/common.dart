@@ -281,3 +281,21 @@ class EmptyState extends StatelessWidget {
 int? parseInt(String s) => s.trim().isEmpty ? null : int.tryParse(s.trim());
 double? parseDouble(String s) =>
     s.trim().isEmpty ? null : double.tryParse(s.trim().replaceAll(',', '.'));
+
+/// A measured rate: '—' when unknown (never « illimité », see formatRate).
+String formatKbps(int? kbps) {
+  if (kbps == null) return '—';
+  if (kbps >= 1000) {
+    final m = kbps / 1000;
+    final text = m >= 100 ? m.toStringAsFixed(0) : m.toStringAsFixed(1);
+    return '${text.replaceAll('.', ',')} Mbit/s';
+  }
+  return '$kbps kbit/s';
+}
+
+/// A time in milliseconds: '—' when unknown.
+String formatMs(double? ms) {
+  if (ms == null) return '—';
+  final text = ms >= 100 ? ms.toStringAsFixed(0) : ms.toStringAsFixed(1);
+  return '${text.replaceAll('.', ',')} ms';
+}
