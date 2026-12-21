@@ -48,6 +48,16 @@ commandes en root. Voici ce qui est fait, et ce qui ne l'est pas encore.
   entre 100 et 100 000 MHz. Une position illisible dans `state.json` est ignorée sans toucher au
   reste. Les positions estimées ne sont jamais enregistrées, et aucun azimut n'est calculé à partir
   d'un placement à la main sur le fond schématique.
+- **Messages.** Le titre (60 caractères au plus, une ligne) et le texte (500 caractères, 8 lignes
+  au plus) sont nettoyés comme les noms de groupe. Sur cette machine, `notify-send` reçoit le titre
+  et le texte comme arguments séparés, après `--`, sans shell. Par SSH, le script envoyé est
+  constant : le titre et le texte n'y entrent que sous forme de littéraux base64 vérifiés
+  (`[A-Za-z0-9+/=]`), l'urgence vient d'une liste fixe, et le script ne lit aucune variable
+  d'environnement ; il n'est jamais lancé en root par netconfig (il passe par `runuser` seulement si
+  le compte SSH est déjà root). Le canal SSH n'est choisi que pour un connecteur « Passerelle Linux
+  / OpenWrt (SSH) » dont l'adresse est exactement celle de l'appareil. Le journal
+  (`messages.json`, 0600) garde 200 messages et 5000 résultats au plus ; un fichier illisible donne
+  un journal vide sans toucher aux appareils ni aux connecteurs. En démo, rien n'est envoyé.
 
 ## Limites connues
 

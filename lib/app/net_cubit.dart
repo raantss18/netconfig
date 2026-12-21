@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:bloc/bloc.dart';
@@ -8,11 +9,13 @@ import 'package:netconfig/core/demo.dart';
 import 'package:netconfig/core/drivers.dart';
 import 'package:netconfig/core/geo.dart';
 import 'package:netconfig/core/groups.dart';
+import 'package:netconfig/core/messages.dart';
 import 'package:netconfig/core/models.dart';
 import 'package:netconfig/core/store.dart';
 import 'package:netconfig/core/text.dart';
 import 'package:netconfig/net/fingerprint.dart';
 import 'package:netconfig/net/net_tools.dart';
+import 'package:netconfig/net/notify.dart';
 
 class NetState {
   const NetState({
@@ -65,10 +68,40 @@ String newId() {
   return List.generate(8, (_) => r.nextInt(16).toRadixString(16)).join();
 }
 
+/// Sends a message over SSH through connector [c].
+typedef MessageSender = Future<SendResult> Function(Connector c, NetMessage m);
+
+/// One recipient of a message, with the channel chosen for it.
+class PlannedDelivery {
+  const PlannedDelivery(this.device, this.choice, {this.sameHostAs});
+  final Device device;
+  final ChannelChoice choice;
+
+  /// Label of the earlier recipient reached through the same access point:
+  /// this one is not sent again.
+  final String? sameHostAs;
+
+  bool get reachable => choice.channel.reachable && sameHostAs == null;
+}
+
 class NetCubit extends Cubit<NetState> {
-  NetCubit(this._store) : super(NetState(data: NetData()));
+  NetCubit(
+    this._store, {
+    LocalNotifier? notifier,
+    MessageSender? sshSender,
+    bool? localNotify,
+  }) : _notifier = notifier ?? LocalNotifier(),
+       _sshSender = sshSender ?? ((c, m) => LinuxDriver(c).notify(m)),
+       _localNotify = localNotify ?? Platform.isLinux,
+       super(NetState(data: NetData()));
 
   final Store? _store;
+  final LocalNotifier _notifier;
+  final MessageSender _sshSender;
+
+  /// Whether this machine can show a notification (Linux only).
+  final bool _localNotify;
+  bool _cancelMessage = false;
   Timer? _timer;
   bool _polling = false;
 
@@ -440,6 +473,131 @@ class NetCubit extends Cubit<NetState> {
 
   Future<void> clearPosition(Device d) async {
     await setPosition(d, null);
+  }
+
+  // --------------------------------------------------------- messages ----
+  // Text typed for a message never enters a command: see messages.dart.
+
+  /// Addresses of this machine (in the demo, the « Poste comptabilité »).
+  Set<String> get _localIps =>
+      state.demo ? {demoLocalIp} : {for (final n in state.localNets) n.address};
+
+  /// Recipients of [t] and how each one would be reached; no side effect.
+  /// Devices sharing an access point after the first are marked
+  /// [PlannedDelivery.sameHostAs].
+  List<PlannedDelivery> planDelivery(MessageTarget t) {
+    final firstByKey = <String, String>{};
+    final local = _localIps;
+    final out = <PlannedDelivery>[];
+    for (final d in resolveRecipients(t, _d)) {
+      final choice = channelFor(
+        d,
+        _d.connectors,
+        local,
+        localNotify: _localNotify,
+      );
+      final key = choice.accessKey;
+      String? dup;
+      if (key != null) {
+        dup = firstByKey[key];
+        firstByKey[key] ??= d.label;
+      }
+      out.add(PlannedDelivery(d, choice, sameHostAs: dup));
+    }
+    return out;
+  }
+
+  /// Asks the message being sent to stop after the current device.
+  void cancelMessage() => _cancelMessage = true;
+
+  /// Cleans, validates (ArgumentError with the French message) and sends a
+  /// message to [target], one device after the other. Returns the message
+  /// added to the journal, or null when another task is running. In the
+  /// demo nothing is run nor saved: deliveries are « simulated ».
+  Future<NetMessage?> sendMessage({
+    required MessageTarget target,
+    required String title,
+    String body = '',
+    MessageUrgency urgency = MessageUrgency.normal,
+  }) async {
+    final cleanTitle = MessageText.cleanTitle(title);
+    final cleanBody = MessageText.cleanBody(body);
+    final error = MessageText.validate(cleanTitle, cleanBody);
+    if (error != null) throw ArgumentError(error);
+    if (state.busy != null) return null;
+    final plan = planDelivery(target);
+    final m = NetMessage(
+      id: newId(),
+      createdAt: DateTime.now(),
+      title: cleanTitle,
+      body: cleanBody,
+      urgency: urgency,
+      target: target,
+    );
+    _cancelMessage = false;
+    const label = 'Envoi du message…';
+    _emit(busy: label, progress: 0);
+    try {
+      var done = 0;
+      for (final p in plan) {
+        final d = p.device;
+        SendResult r;
+        if (_cancelMessage) {
+          r = const SendResult(DeliveryStatus.skipped, 'Annulé');
+        } else if (p.sameHostAs != null) {
+          r = SendResult(
+            DeliveryStatus.skipped,
+            'Même hôte que ${p.sameHostAs}',
+          );
+        } else if (!p.choice.channel.reachable) {
+          r = SendResult(DeliveryStatus.skipped, p.choice.reason);
+        } else if (state.demo) {
+          r = const SendResult(DeliveryStatus.simulated, 'Simulé (démo)');
+        } else {
+          try {
+            r = p.choice.channel == MessageChannel.local
+                ? await _notifier.send(m)
+                : await _sshSender(p.choice.connector!, m);
+          } on Object catch (e) {
+            r = SendResult(DeliveryStatus.failed, '$e');
+          }
+        }
+        m.deliveries.add(
+          Delivery(
+            deviceId: d.id,
+            deviceLabel: d.label,
+            channel: p.choice.channel,
+            status: r.status,
+            detail: r.detail,
+          ),
+        );
+        _emit(busy: label, progress: ++done / plan.length);
+      }
+      _d.messages.add(m);
+      capMessages(_d.messages);
+      // Also keeps an SSH host key pinned during the sending.
+      try {
+        await _save();
+      } on Object {
+        // The journal stays in memory; the next save retries.
+      }
+    } finally {
+      _cancelMessage = false;
+      _emit(alert: 'Message « ${m.title} » : ${m.summary}');
+    }
+    return m;
+  }
+
+  Future<void> deleteMessage(String id) async {
+    _d.messages.removeWhere((m) => m.id == id);
+    await _save();
+    _emit(keepBusy: true);
+  }
+
+  Future<void> clearMessages() async {
+    _d.messages.clear();
+    await _save();
+    _emit(keepBusy: true);
   }
 
   // ------------------------------------------------------- connectors ----

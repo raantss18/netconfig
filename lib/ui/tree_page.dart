@@ -8,6 +8,7 @@ import 'package:netconfig/app/net_cubit.dart';
 import 'package:netconfig/core/accounting.dart';
 import 'package:netconfig/core/cidr.dart';
 import 'package:netconfig/core/groups.dart';
+import 'package:netconfig/core/messages.dart';
 import 'package:netconfig/core/models.dart';
 import 'package:netconfig/core/placement.dart';
 import 'package:netconfig/core/topology.dart';
@@ -15,6 +16,7 @@ import 'package:netconfig/ui/common.dart';
 import 'package:netconfig/ui/device_sheet.dart';
 import 'package:netconfig/ui/groups_ui.dart';
 import 'package:netconfig/ui/map_view.dart';
+import 'package:netconfig/ui/message_dialog.dart';
 import 'package:netconfig/ui/shell.dart';
 
 class _Node {
@@ -578,6 +580,10 @@ class _TreePageState extends State<TreePage> {
             if (!_collapsed.remove(n.key)) _collapsed.add(n.key);
           }),
           onOpen: d == null ? null : () => DeviceSheet.show(context, d),
+          onMessage: n.group == null || s.busy != null
+              ? null
+              : () =>
+                    MessageDialog.show(context, MessageTarget.group(n.group!)),
         );
       },
     );
@@ -599,6 +605,7 @@ class _Row extends StatelessWidget {
     this.selected = false,
     this.onSelect,
     this.onLongPress,
+    this.onMessage,
     super.key,
   });
 
@@ -619,6 +626,9 @@ class _Row extends StatelessWidget {
   /// Toggles the selection; null when this row cannot be selected.
   final VoidCallback? onSelect;
   final VoidCallback? onLongPress;
+
+  /// « Message au groupe », on a group header; null when not offered.
+  final VoidCallback? onMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -748,6 +758,14 @@ class _Row extends StatelessWidget {
                 ],
               ),
             ),
+            if (node.group != null)
+              IconButton(
+                key: ValueKey('group-message-${node.group!.id}'),
+                tooltip: 'Message au groupe',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.message_outlined, size: 20),
+                onPressed: onMessage,
+              ),
             if (d != null) ...[
               GroupDots(groups: groups),
               if (d.latencyMs != null && d.online)

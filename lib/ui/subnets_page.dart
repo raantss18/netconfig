@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:netconfig/app/net_cubit.dart';
 import 'package:netconfig/core/accounting.dart';
 import 'package:netconfig/core/cidr.dart';
+import 'package:netconfig/core/messages.dart';
 import 'package:netconfig/core/models.dart';
 import 'package:netconfig/ui/common.dart';
+import 'package:netconfig/ui/message_dialog.dart';
 import 'package:netconfig/ui/shell.dart';
 
 class SubnetsPage extends StatelessWidget {
@@ -120,6 +122,7 @@ class SubnetsPage extends StatelessWidget {
                           .where((d) => sub.range?.contains(d.ip) ?? false)
                           .length,
                       readOnly: s.demo,
+                      busy: s.busy != null,
                     );
                   },
                 ),
@@ -137,6 +140,7 @@ class _SubnetCard extends StatelessWidget {
     required this.currency,
     required this.devices,
     required this.readOnly,
+    this.busy = false,
     this.cost,
   });
 
@@ -147,6 +151,10 @@ class _SubnetCard extends StatelessWidget {
   final String currency;
   final int devices;
   final bool readOnly;
+
+  /// A long task is running: no message can be sent (shown in the demo
+  /// too, where sending is simulated).
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
@@ -204,6 +212,17 @@ class _SubnetCard extends StatelessWidget {
                       formatMoney(cost!, currency),
                       style: t.textTheme.titleMedium,
                     ),
+                  IconButton(
+                    key: ValueKey('subnet-message-${sub.id}'),
+                    tooltip: 'Message au sous-réseau',
+                    icon: const Icon(Icons.message_outlined),
+                    onPressed: busy
+                        ? null
+                        : () => MessageDialog.show(
+                            context,
+                            MessageTarget.subnet(sub),
+                          ),
+                  ),
                 ],
               ),
               const SizedBox(height: 12),

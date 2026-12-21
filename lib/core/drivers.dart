@@ -4,8 +4,10 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dartssh2/dartssh2.dart';
+import 'package:netconfig/core/messages.dart';
 import 'package:netconfig/core/models.dart';
 import 'package:netconfig/core/shaper.dart';
+import 'package:netconfig/net/net_tools.dart';
 
 /// Error with a message meant to be shown to the user.
 class DriverException implements Exception {
@@ -517,6 +519,22 @@ class LinuxDriver extends Driver {
     if (error != null) throw DriverException(error);
     await _sh(plan.buildRemove(), root: true);
     c.applied = [];
+  }
+
+  /// Desktop notification on the SSH host, in every open graphical
+  /// session. The script is constant (see [NotifyScript]); it does not run
+  /// as root through netconfig.
+  Future<SendResult> notify(NetMessage m) async {
+    if (_local) {
+      throw DriverException(
+        'Pour cette machine, la notification passe par notify-send.',
+      );
+    }
+    if (!isValidTarget(c.host)) {
+      throw DriverException('Adresse du connecteur invalide : ${c.host}');
+    }
+    final r = await sshRun(c, NotifyScript.build(m));
+    return NotifyScript.parse(r.exitCode, r.output);
   }
 
   @override

@@ -65,6 +65,9 @@ Légende : `[x]` fait · `[ ]` à faire · **(M)** nécessite du matériel pour 
       page d'information poussée par la passerelle pour un sous-réseau entier ; notification de bureau
       via SSH pour les postes Linux administrés. (Impossible sur un appareil tiers sans application ni
       portail : ce sera indiqué clairement.)
+      *Incrément 1 fait (cette machine sous Linux par notify-send, notification de bureau via SSH
+      non essayée sur matériel réel, journal dans Outils → Messages) ; restent Android, netconfig
+      pair et portail captif.*
 
 ## Sécurité (suite)
 

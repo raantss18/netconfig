@@ -4,9 +4,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:netconfig/app/net_cubit.dart';
 import 'package:netconfig/core/groups.dart';
+import 'package:netconfig/core/messages.dart';
 import 'package:netconfig/core/models.dart';
 import 'package:netconfig/core/text.dart';
 import 'package:netconfig/ui/common.dart';
+import 'package:netconfig/ui/message_dialog.dart';
 
 IconData groupIcon(GroupKind k) => switch (k) {
   GroupKind.family => Icons.family_restroom,
@@ -63,21 +65,36 @@ class GroupsDialog extends StatelessWidget {
                             '${g.memberIds.length} appareil(s)',
                           ),
                           onTap: () => GroupDialog.show(context, group: g),
-                          trailing: IconButton(
-                            tooltip: 'Supprimer',
-                            icon: const Icon(Icons.delete_outline),
-                            onPressed: () async {
-                              final ok = await confirm(
-                                context,
-                                title: 'Supprimer ${g.name} ?',
-                                message:
-                                    'Le groupe disparaît ; ses appareils '
-                                    'restent dans le réseau.',
-                                action: 'Supprimer',
-                                danger: true,
-                              );
-                              if (ok) await cubit.deleteGroup(g.id);
-                            },
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Message au groupe',
+                                icon: const Icon(Icons.message_outlined),
+                                onPressed: s.busy != null
+                                    ? null
+                                    : () => MessageDialog.show(
+                                        context,
+                                        MessageTarget.group(g),
+                                      ),
+                              ),
+                              IconButton(
+                                tooltip: 'Supprimer',
+                                icon: const Icon(Icons.delete_outline),
+                                onPressed: () async {
+                                  final ok = await confirm(
+                                    context,
+                                    title: 'Supprimer ${g.name} ?',
+                                    message:
+                                        'Le groupe disparaît ; ses appareils '
+                                        'restent dans le réseau.',
+                                    action: 'Supprimer',
+                                    danger: true,
+                                  );
+                                  if (ok) await cubit.deleteGroup(g.id);
+                                },
+                              ),
+                            ],
                           ),
                         ),
                     ],

@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:netconfig/core/accounting.dart';
 import 'package:netconfig/core/groups.dart';
+import 'package:netconfig/core/messages.dart';
 import 'package:netconfig/core/models.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -20,6 +21,10 @@ class NetData {
 
   /// Device groups (membership is kept in the group).
   List<DeviceGroup> groups = [];
+
+  /// Journal of the messages sent, oldest first (messages.json, not
+  /// state.json).
+  List<NetMessage> messages = [];
 
   /// Top-level keys of state.json this version does not know, written back
   /// unchanged so that a newer version loses nothing because of this one.
@@ -49,6 +54,11 @@ class Store {
 
   File get _state => File('${dir.path}/state.json');
   File get _secrets => File('${dir.path}/connectors.json');
+  File get _messages => File('${dir.path}/messages.json');
+
+  /// Text of messages.json as last read or written: it is rewritten only
+  /// when it changes.
+  String? _messagesText;
 
   /// Writes are queued: two saves never overlap.
   Future<void> _chain = Future.value();
@@ -114,6 +124,27 @@ class Store {
       }
     } on Object {
       await _keepAside(_secrets);
+    }
+    // (d) Message journal, in its own file, read entry by entry. An
+    // unreadable file gives an empty journal and no `.corrompu` copy.
+    d.messages = [];
+    try {
+      if (_messages.existsSync()) {
+        final raw = jsonDecode(await _messages.readAsString());
+        if (raw is List) {
+          for (final e in raw) {
+            final m = NetMessage.tryFromJson(e);
+            if (m != null) d.messages.add(m);
+          }
+        }
+        capMessages(d.messages);
+        _messagesText = jsonEncode(d.messages);
+      } else {
+        _messagesText = '[]';
+      }
+    } on Object {
+      d.messages = [];
+      _messagesText = null;
     }
     return d;
   }
@@ -181,6 +212,11 @@ class Store {
       private: true,
     );
     await _write(_secrets, jsonEncode(d.connectors), private: true);
+    final messages = jsonEncode(capMessages(d.messages));
+    if (messages != _messagesText) {
+      await _write(_messages, messages, private: true);
+      _messagesText = messages;
+    }
   }
 
   /// Writes atomically; a [private] file is restricted before any data is

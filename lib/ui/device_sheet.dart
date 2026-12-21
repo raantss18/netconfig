@@ -6,12 +6,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:netconfig/app/net_cubit.dart';
 import 'package:netconfig/core/geo.dart';
 import 'package:netconfig/core/groups.dart';
+import 'package:netconfig/core/messages.dart';
 import 'package:netconfig/core/models.dart';
 import 'package:netconfig/net/net_tools.dart';
 import 'package:netconfig/ui/common.dart';
 import 'package:netconfig/ui/connectors_page.dart';
 import 'package:netconfig/ui/groups_ui.dart';
 import 'package:netconfig/ui/map_view.dart';
+import 'package:netconfig/ui/message_dialog.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Opens the device's own web interface in the browser.
@@ -180,6 +182,17 @@ class _DeviceSheetState extends State<DeviceSheet> {
                         '${d.ports.contains(80) ? 'http' : 'https'}://${d.ip}',
                       ),
                     ),
+                  ActionChip(
+                    key: const ValueKey('device-message'),
+                    avatar: const Icon(Icons.message_outlined, size: 18),
+                    label: const Text('Envoyer un message'),
+                    onPressed: s.busy != null
+                        ? null
+                        : () => MessageDialog.show(
+                            context,
+                            MessageTarget.device(d),
+                          ),
+                  ),
                 ],
               ),
               if (suggested != null && connector == null && !s.demo) ...[

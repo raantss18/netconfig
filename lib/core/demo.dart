@@ -1,7 +1,11 @@
 import 'dart:math';
 
+import 'package:netconfig/core/messages.dart';
 import 'package:netconfig/core/models.dart';
 import 'package:netconfig/core/store.dart';
+
+/// Address of « this machine » in the demo (the « Poste comptabilité »).
+const demoLocalIp = '192.168.10.21';
 
 /// A fictitious network to explore the interface. Never saved to disk.
 NetData demoData() {
@@ -186,6 +190,60 @@ NetData demoData() {
         kind: GroupKind.client,
         colorIndex: 3,
         memberIds: {'tel2'},
+      ),
+    ]
+    ..messages = [
+      NetMessage(
+        id: 'c1000001',
+        createdAt: now.subtract(const Duration(days: 2, hours: 3)),
+        title: 'Coupure prévue ce soir',
+        body:
+            'Le Wi-Fi invités sera coupé de 22 h à 23 h pour maintenance.\n'
+            'Merci de votre compréhension.',
+        target: const MessageTarget(
+          MessageTargetKind.subnet,
+          'invites',
+          'Invités',
+        ),
+        deliveries: [
+          Delivery(
+            deviceId: 'ap3',
+            deviceLabel: 'Wi-Fi invités',
+            channel: MessageChannel.sshDesktop,
+            status: DeliveryStatus.failed,
+            detail: "L'équipement ne répond pas en SSH.",
+          ),
+          Delivery(
+            deviceId: 'tel2',
+            deviceLabel: 'Invité',
+            channel: MessageChannel.none,
+            status: DeliveryStatus.skipped,
+            detail:
+                'Aucun connecteur « Passerelle Linux / OpenWrt (SSH) » pour '
+                '192.168.30.50.',
+          ),
+        ],
+      ),
+      NetMessage(
+        id: 'c1000002',
+        createdAt: now.subtract(const Duration(hours: 5)),
+        title: 'Sauvegarde terminée',
+        body: 'La sauvegarde du serveur de fichiers est terminée.',
+        urgency: MessageUrgency.low,
+        target: const MessageTarget(
+          MessageTargetKind.device,
+          'pc1',
+          'Poste comptabilité',
+        ),
+        deliveries: [
+          Delivery(
+            deviceId: 'pc1',
+            deviceLabel: 'Poste comptabilité',
+            channel: MessageChannel.local,
+            status: DeliveryStatus.sent,
+            detail: 'Notification affichée sur cette machine.',
+          ),
+        ],
       ),
     ];
 
