@@ -37,11 +37,60 @@ void main() {
       'byte order mark': '\uFEFF',
       'bell': '\u0007',
       'escape': '\u001B',
+      'combining grapheme joiner': '\u034F',
+      'Hangul choseong filler': '\u115F',
+      'Hangul jungseong filler': '\u1160',
+      'Hangul filler': '\u3164',
+      'halfwidth Hangul filler': '\uFFA0',
+      'Mongolian vowel separator': '\u180E',
+      'interlinear annotation anchor': '\uFFF9',
+      'interlinear annotation terminator': '\uFFFB',
+      'tag character A': '\u{E0041}',
+      'tag range start': '\u{E0000}',
+      'cancel tag': '\u{E007F}',
     }.entries) {
       test(name, () {
         expect(cleanUserText('ab${ch}cd'), 'abcd');
         expect(cleanUserText('ab${ch}cd', multiline: true), 'abcd');
       });
+    }
+  });
+
+  test('lone surrogates become U+FFFD', () {
+    for (final bad in ['\uD800', '\uDC00', '\uDBFF', '\uDFFF']) {
+      final t = cleanUserText('a${bad}b');
+      expect(t, 'a\uFFFDb', reason: bad.codeUnitAt(0).toRadixString(16));
+      expect(_hasLoneSurrogate(t), isFalse);
+      expect(cleanUserText('a${bad}b', multiline: true), 'a\uFFFDb');
+    }
+    // A high surrogate at the very end, and a reversed pair.
+    expect(cleanUserText('ab\uD83D'), 'ab\uFFFD');
+    expect(cleanUserText('\uDE00\uD83D'), '\uFFFD\uFFFD');
+    // Valid pairs are untouched.
+    expect(cleanUserText('a😀b'), 'a😀b');
+  });
+
+  test('truncateRunes repairs lone surrogates', () {
+    expect(truncateRunes('a\uD800b', 10), 'a\uFFFDb');
+    expect(truncateRunes('a\uDC00bcd', 2), 'a\uFFFD');
+    expect(_hasLoneSurrogate(truncateRunes('\uD800\uD800\uD800', 2)), isFalse);
+  });
+
+  test('Unicode spaces become plain spaces and collapse', () {
+    for (final sp in [
+      '\u00A0',
+      '\u2000',
+      '\u2007',
+      '\u200A',
+      '\u202F',
+      '\u205F',
+      '\u3000',
+      '\u1680',
+    ]) {
+      final r = sp.codeUnitAt(0).toRadixString(16);
+      expect(cleanUserText('a$sp$sp${sp}b'), 'a b', reason: r);
+      expect(cleanUserText('${sp}a$sp'), 'a', reason: r);
+      expect(cleanUserText('a $sp b', multiline: true), 'a b', reason: r);
     }
   });
 

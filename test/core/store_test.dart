@@ -98,9 +98,29 @@ void main() {
     expect(d.devices, hasLength(4));
     expect(d.subnets, hasLength(2));
     expect(d.connectors, isEmpty);
-    expect(File('${secrets.path}.corrompu').existsSync(), isTrue);
+    final copy = File('${secrets.path}.corrompu');
+    expect(copy.readAsStringSync(), '[{"id": 3');
+    if (Platform.isLinux) {
+      expect(copy.statSync().modeString(), 'rw-------');
+    }
     expect(File('${state.path}.corrompu').existsSync(), isFalse);
   });
+
+  test(
+    'a stale world-readable .corrompu copy is replaced owner-only',
+    () async {
+      writeFixture();
+      final copy = File('${secrets.path}.corrompu')..writeAsStringSync('vieux');
+      if (Platform.isLinux) await Process.run('chmod', ['644', copy.path]);
+      await Process.run('chmod', ['644', secrets.path]);
+      secrets.writeAsStringSync('[{"id": 3');
+      await Store(dir).load();
+      expect(copy.readAsStringSync(), '[{"id": 3');
+      if (Platform.isLinux) {
+        expect(copy.statSync().modeString(), 'rw-------');
+      }
+    },
+  );
 
   test('a wrongly typed state.json is kept aside', () async {
     state.writeAsStringSync('{"devices": [{"id": 1}]}');

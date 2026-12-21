@@ -94,8 +94,19 @@ class Store {
   Future<void> _keepAside(File f) async {
     if (!f.existsSync()) return;
     try {
-      final copy = f.copySync('${f.path}.corrompu');
-      if (Platform.isLinux) await Process.run('chmod', ['600', copy.path]);
+      final copy = File('${f.path}.corrompu');
+      if (Platform.isLinux) {
+        // Restrict the copy before any byte of the (maybe secret) file goes
+        // into it; give up rather than leave a readable copy.
+        if (copy.existsSync()) await copy.delete();
+        await copy.writeAsString('');
+        final r = await Process.run('chmod', ['600', copy.path]);
+        if (r.exitCode != 0) {
+          await copy.delete();
+          return;
+        }
+      }
+      await copy.writeAsBytes(await f.readAsBytes(), flush: true);
     } on Object {
       // Best effort.
     }

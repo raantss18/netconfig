@@ -63,15 +63,19 @@ bool isValidCommandName(String name) =>
     name != '.' &&
     name != '..';
 
-/// Looks [name] up in PATH, without any shell.
-Future<bool> hasCommand(String name) async {
+/// Looks [name] up in PATH (or in [path] when given), without any shell:
+/// like `command -v`, only a regular file with an execute bit counts.
+Future<bool> hasCommand(String name, {String? path}) async {
   if (!Platform.isLinux || !isValidCommandName(name)) return false;
-  final path = Platform.environment['PATH'] ?? '';
-  for (final dir in path.split(':')) {
+  final search = path ?? Platform.environment['PATH'] ?? '';
+  for (final dir in search.split(':')) {
     if (dir.isEmpty) continue;
     try {
-      final f = File('$dir/$name');
-      if (f.existsSync() && FileSystemEntity.isFileSync(f.path)) return true;
+      final st = File('$dir/$name').statSync();
+      // 0x49 = 0o111: execute for owner, group or others.
+      if (st.type == FileSystemEntityType.file && st.mode & 0x49 != 0) {
+        return true;
+      }
     } on Object {
       // Unreadable directory: keep looking.
     }
