@@ -134,6 +134,10 @@ class _GroupDialogState extends State<GroupDialog> {
   late final String _id = widget.group?.id ?? newId();
   String? _error;
 
+  /// True while [_submit] awaits the save: a second tap must not pop the
+  /// route underneath this dialog.
+  bool _saving = false;
+
   @override
   void dispose() {
     _name.dispose();
@@ -142,6 +146,8 @@ class _GroupDialogState extends State<GroupDialog> {
   }
 
   Future<void> _submit() async {
+    if (_saving) return;
+    setState(() => _saving = true);
     final cubit = context.read<NetCubit>();
     final error = await cubit.saveGroup(
       DeviceGroup(
@@ -155,7 +161,10 @@ class _GroupDialogState extends State<GroupDialog> {
     );
     if (!mounted) return;
     if (error != null) {
-      setState(() => _error = error);
+      setState(() {
+        _error = error;
+        _saving = false;
+      });
       return;
     }
     Navigator.pop(context, _id);
@@ -277,7 +286,9 @@ class _GroupDialogState extends State<GroupDialog> {
           child: const Text('Annuler'),
         ),
         FilledButton(
-          onPressed: nameError != null || countError != null ? null : _submit,
+          onPressed: nameError != null || countError != null || _saving
+              ? null
+              : _submit,
           child: const Text('Enregistrer'),
         ),
       ],

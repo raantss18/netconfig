@@ -132,7 +132,8 @@ List<Subnet> subnetsOfGroup(
 
 /// Makes loaded groups consistent: at most [maxGroups], each id once (the
 /// first wins), members limited to [deviceIds], and a group whose name is
-/// empty or already taken renamed « Groupe `id` ».
+/// empty or already taken renamed « Groupe `id` » (numbered if that is
+/// taken too), so names stay unique.
 List<DeviceGroup> pruneGroups(
   List<DeviceGroup> groups,
   Iterable<String> deviceIds,
@@ -145,7 +146,13 @@ List<DeviceGroup> pruneGroups(
     if (!seen.add(g.id)) continue;
     g.memberIds.retainWhere(known.contains);
     if (validateGroupName(g.name, out, selfId: g.id) != null) {
-      g.name = 'Groupe ${g.id}';
+      // « Groupe `id` » may itself be taken by an earlier group: add a
+      // number until the name is free.
+      var name = 'Groupe ${g.id}';
+      for (var k = 2; validateGroupName(name, out, selfId: g.id) != null; k++) {
+        name = 'Groupe ${g.id} ($k)';
+      }
+      g.name = name;
     }
     out.add(g);
   }

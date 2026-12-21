@@ -1,8 +1,8 @@
-
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:netconfig/app/net_cubit.dart';
+import 'package:netconfig/core/models.dart';
 import 'package:netconfig/ui/groups_ui.dart';
 import 'package:netconfig/ui/tree_page.dart';
 import 'package:netconfig/ui/usage_page.dart';
@@ -96,6 +96,26 @@ void main() {
     await tester.tap(find.text('Tout afficher'));
     await tester.pumpAndSettle();
     expect(find.text('Téléphone Miora'), findsOneWidget);
+  });
+
+  testWidgets('searching a subnet CIDR shows the subnet, not « aucun »', (
+    tester,
+  ) async {
+    await pumpPage(tester, const TreePage());
+    // Without the router, the subnet hangs from Internet with no device
+    // above it: the subnet row is then the only result.
+    await cubit.deleteDevice(
+      cubit.state.data.devices.firstWhere((d) => d.kind == DeviceKind.router),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '192.168.30.0/24');
+    await tester.pumpAndSettle();
+    expect(find.text('Aucun appareil ne correspond au filtre'), findsNothing);
+    expect(find.text('Invités'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'invités');
+    await tester.pumpAndSettle();
+    expect(find.text('Aucun appareil ne correspond au filtre'), findsNothing);
+    expect(find.text('Invités'), findsOneWidget);
   });
 
   testWidgets('select all takes only the filtered devices', (tester) async {
@@ -219,6 +239,49 @@ void main() {
         matching: find.textContaining(RegExp(r'\d (o|ko|Mo|Go|To)\b')),
       ),
       findsNothing,
+    );
+  });
+
+  testWidgets('a double tap on Enregistrer pops only the dialog', (
+    tester,
+  ) async {
+    await pumpPage(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => GroupDialog.show(context),
+                  child: const Text('ouvrir'),
+                ),
+              ),
+            ),
+          ),
+          child: const Text('page'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('page'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ouvrir'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('group-name')), 'Atelier');
+    await tester.pumpAndSettle();
+    // Two presses before the save completes (a slow disk in real use).
+    final onPressed = tester
+        .widget<FilledButton>(find.widgetWithText(FilledButton, 'Enregistrer'))
+        .onPressed!;
+    onPressed();
+    onPressed();
+    await tester.pumpAndSettle();
+    expect(find.text('Enregistrer'), findsNothing);
+    expect(find.text('ouvrir'), findsOneWidget);
+    expect(
+      cubit.state.data.groups.where((g) => g.name == 'Atelier'),
+      hasLength(1),
     );
   });
 }

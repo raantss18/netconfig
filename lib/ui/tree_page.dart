@@ -419,6 +419,7 @@ class _TreePageState extends State<TreePage> {
                     );
                     if (gid == null || !mounted) return;
                     await cubit.addToGroup(gid, {..._selected});
+                    if (!mounted) return;
                     _endSelection();
                   },
             icon: const Icon(Icons.group_add_outlined),
@@ -436,6 +437,7 @@ class _TreePageState extends State<TreePage> {
                     );
                     if (gid == null || !mounted) return;
                     await cubit.removeFromGroup(gid, {..._selected});
+                    if (!mounted) return;
                     _endSelection();
                   },
             icon: const Icon(Icons.group_remove_outlined),
@@ -481,7 +483,9 @@ class _TreePageState extends State<TreePage> {
     } else {
       walk(buildTree(s), 0);
     }
-    if (_filtering && !rows.any((r) => r.$1.device != null)) {
+    // A row that passes the filters itself (a device, or a subnet found by
+    // name or CIDR) is a result; ancestors listed only for context are not.
+    if (_filtering && !rows.any((r) => _selfMatches(r.$1, s))) {
       return EmptyState(
         icon: Icons.filter_alt_off_outlined,
         title: 'Aucun appareil ne correspond au filtre',

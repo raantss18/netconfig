@@ -210,6 +210,20 @@ void main() {
       expect(pruned[0].memberIds, {'pc1'});
       expect(pruned[1].name, 'Groupe bbbbbbbb');
       expect(pruned[2].name, 'Groupe cccccccc');
+
+      final clash = pruneGroups([
+        _g('aaaaaaaa', 'Groupe bbbbbbbb'),
+        _g('cccccccc', 'Groupe bbbbbbbb (2)'),
+        _g('bbbbbbbb', ''),
+      ], const []);
+      expect(clash.map((g) => g.name), [
+        'Groupe bbbbbbbb',
+        'Groupe bbbbbbbb (2)',
+        'Groupe bbbbbbbb (3)',
+      ]);
+      for (final g in clash) {
+        expect(validateGroupName(g.name, clash, selfId: g.id), isNull);
+      }
     });
   });
 
