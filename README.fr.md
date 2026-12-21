@@ -29,6 +29,18 @@ Rendez l'AppImage exécutable (`chmod +x`) puis lancez-la. Sommes de contrôle :
   au prorata, à parts égales ou par parts fixes.
 - **Connecteurs** — MikroTik RouterOS 7 (REST), passerelle Linux / OpenWrt (nftables + tc, en local ou
   par SSH), TP-Link Omada et Ubiquiti airOS (lecture), interface web pour le reste.
+- **Groupes d'appareils** — famille, service, pièce, client… : un appareil peut appartenir à
+  plusieurs groupes, sans que sa configuration ni son adresse IP changent ; filtre et vue « Par groupe ».
+- **Carte** — carte schématique hors ligne des appareils et des liaisons, avec les distances ;
+  positions saisies à la main (aucune tuile en ligne). Une position placée à la main sur le fond
+  schématique est approximative.
+- **Test de débit** — latence de la passerelle, iperf3 entre deux points du réseau, page de test
+  locale temporaire pour le navigateur d'un autre appareil (**non essayée sur Android**) et, après
+  votre accord dans l'application, test de cette machine vers Internet (speed.cloudflare.com par
+  défaut) ; historique des mesures.
+- **Messages** — message affiché sur un appareil, un groupe ou un sous-réseau : notification sur
+  cette machine Linux (notify-send) et notification de bureau via SSH (**non essayée sur matériel
+  réel**) ; un appareil tiers sans netconfig ne peut pas en recevoir, et c'est indiqué.
 - **Outils** — ping, traceroute sans root, ports, nmap.
 - **Mise à jour intégrée** — mises à jour signées et vérifiées pour l'APK et l'AppImage ; désactivable.
 
@@ -36,7 +48,8 @@ Rendez l'AppImage exécutable (`chmod +x`) puis lancez-la. Sommes de contrôle :
 
 L'application, le paquet Linux et les tests fonctionnent ; les connecteurs sont écrits
 d'après la documentation des constructeurs et **n'ont pas encore été validés sur du matériel réel**.
-La consommation est relevée tant que l'application est ouverte.
+La consommation est relevée tant que l'application est ouverte. Revenir à une version antérieure
+fait perdre les groupes, les positions et les mesures (le journal des messages est conservé).
 Voir [docs/TODO.md](docs/TODO.md) et [SECURITY.md](SECURITY.md).
 
 ## Compilation

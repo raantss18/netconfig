@@ -23,7 +23,11 @@ commandes en root. Voici ce qui est fait, et ce qui ne l'est pas encore.
   entiers, nombres. Aucun texte venant du réseau (nom d'hôte, nom DHCP, bannière) ni aucun nom saisi
   n'entre dans une commande. La présence d'un outil (`nmap`, `iperf3`, `notify-send`) est
   vérifiée par une recherche dans `PATH` faite en Dart, sans shell, pour un nom de programme simple
-  (`[A-Za-z0-9._+-]`, 64 caractères au plus). Des tests couvrent ces cas.
+  (`[A-Za-z0-9._+-]`, 64 caractères au plus). Les noms et notes de groupe, les coordonnées et le
+  texte des messages n'entrent jamais dans une commande. Si un groupe sert un jour à agir sur un
+  équipement (limites, quotas), seul son identifiant (`^[0-9a-f]{8}$`) et des adresses IP
+  re-générées depuis des entiers y entreront. Les messages passent par SSH en base64 dans un script
+  constant, et en local comme arguments séparés après `--`. Des tests couvrent ces cas.
 - **Aperçu avant application.** Tout changement sur un équipement est montré intégralement
   (script ou liste des files) et doit être confirmé. En local, l'élévation passe par `pkexec`.
 - **SSH : clé d'hôte épinglée** à la première connexion ; tout changement ultérieur est refusé avec
@@ -33,11 +37,16 @@ commandes en root. Voici ce qui est fait, et ce qui ne l'est pas encore.
 - **Données non fiables.** Les réponses des appareils scannés sont limitées en taille, les
   redirections ne sont pas suivies, aucun identifiant n'est envoyé pendant la reconnaissance, et les
   bannières sont nettoyées avant affichage.
-- **Identifiants et données.** Les identifiants sont stockés dans un fichier séparé. Ce fichier,
-  l'état du réseau (`state.json`) et les copies de fichiers illisibles (`.corrompu`) sont lisibles
-  par vous seul (mode 0600 sous Linux). Sous Android, le stockage privé de l'application est exclu
-  des sauvegardes cloud et du transfert d'un appareil à l'autre. Les clés Wi-Fi sont masquées
-  dans les exports de configuration OpenWrt.
+- **Identifiants et données.** Les identifiants sont stockés dans un fichier séparé
+  (`connectors.json`). Ce fichier, l'état du réseau (`state.json`), le journal des messages
+  (`messages.json`) et les copies de fichiers illisibles (`.corrompu`) sont lisibles par vous seul
+  (mode 0600 sous Linux). Les écritures sont faites l'une après l'autre, jamais en même temps, et un
+  `state.json` illisible ne fait plus perdre les connecteurs. Les positions des appareils, les
+  groupes et le journal (qui contient le texte des messages envoyés) sont des données personnelles :
+  ils restent sur cet appareil et ne sont envoyés nulle part. Sous Android, le stockage privé de
+  l'application est exclu des sauvegardes cloud (`allowBackup` désactivé) et, sous Android 12 et
+  plus, du transfert d'un appareil à l'autre (`dataExtractionRules`).
+  Les clés Wi-Fi sont masquées dans les exports de configuration OpenWrt.
 - **Groupes d'appareils.** Ils ne servent qu'à trier et filtrer : aucune opération de groupe ne
   lance de commande ni ne contacte d'équipement. Le nom est nettoyé (caractères de contrôle et
   invisibles retirés) et limité à 40 caractères, sans doublon (majuscules ignorées) ; les notes à
@@ -104,8 +113,13 @@ commandes en root. Voici ce qui est fait, et ce qui ne l'est pas encore.
   ou ne lit plus, et sa place n'est libérée qu'ensuite), 4 requêtes simultanées par client et 8
   en tout, 50 Mo par requête, 1 Go par ouverture ; un résultat fait 4 Ko au plus, 20 par ouverture et 3 par minute et par client. Les
   valeurs reçues sont bornées, la description du navigateur est nettoyée, et le résultat est
-  enregistré comme « déclaré par l'appareil ». Rien de ce qui est reçu n'entre dans une commande.
-  Sous Android, la page n'a pas été essayée.
+  enregistré comme « déclaré par l'appareil » : netconfig ne peut pas vérifier ce qu'un navigateur
+  annonce. Rien de ce qui est reçu n'entre dans une commande. La page est servie en HTTP clair
+  (pas de certificat possible pour une adresse privée) : le jeton circule en clair et toute
+  personne qui observe le réseau local peut le lire pendant que la page est ouverte. Un appareil
+  d'un autre VLAN ne l'atteint que si votre routeur fait passer le trafic entre VLAN, ce que
+  netconfig ne vérifie pas ; netconfig ne modifie jamais le pare-feu de cette machine ni d'un
+  équipement pour l'ouvrir. Sous Android, la page n'a pas été essayée.
 
 ## Limites connues
 
@@ -116,6 +130,18 @@ commandes en root. Voici ce qui est fait, et ce qui ne l'est pas encore.
 - Le connecteur SSH s'authentifie par mot de passe et attend un compte root (OpenWrt).
 - Une AppImage placée dans un dossier où vous ne pouvez pas écrire ne peut pas se remplacer : la
   nouvelle version est alors proposée en téléchargement.
+- **Messages.** Un appareil tiers (téléphone, télévision, imprimante…) sans netconfig ni portail
+  ne peut pas recevoir de message : il est marqué « Aucun canal », avec la raison. Un message
+  affiché est lisible par toute personne devant l'écran ; ne mettez pas d'information sensible.
+  Un connecteur SSH en root atteint toutes les sessions graphiques ouvertes sur ce poste. La
+  notification de bureau via SSH n'a pas été essayée sur du matériel réel.
+- **Carte.** Une position placée à la main sur le fond schématique est approximative ; la
+  déclinaison magnétique n'est pas appliquée aux azimuts.
+- **Test de débit vers Internet.** Le serveur de test (Cloudflare par défaut) et l'hôte de ping
+  voient votre adresse IP publique, l'heure et le volume de test, comme décrit plus haut.
+- **Retour à une version antérieure.** Une version plus ancienne ignore les groupes, les positions
+  et les mesures, qui disparaissent au premier enregistrement qu'elle fait. Le journal des messages,
+  rangé dans un fichier à part, n'est pas touché.
 - Ne scannez que des réseaux que vous administrez.
 
 ## Signaler une faille

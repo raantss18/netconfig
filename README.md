@@ -28,6 +28,16 @@ Make the AppImage executable (`chmod +x`) and run it. Checksums: [SHA256SUMS.txt
 - **Usage and cost** — daily history per subnet; fixed monthly fee split by usage, equally or by fixed shares.
 - **Connectors** — MikroTik RouterOS 7 (REST), Linux / OpenWrt gateway (nftables + tc, local or SSH),
   TP-Link Omada and Ubiquiti airOS (read-only), plain web interface for the rest.
+- **Device groups** — family, department, room, customer…: a device can belong to several groups,
+  without any change to its configuration or IP address; filter and "by group" view.
+- **Map** — offline schematic map of the devices and links, with distances; positions typed in by
+  hand (no online map tiles). Positions dropped by hand on the schematic background are approximate.
+- **Speed test** — gateway latency, iperf3 between two points of the LAN, a temporary local test page
+  for another device's browser (**not tried on Android**), and, after your consent in the app, a
+  test from this machine to the Internet (speed.cloudflare.com by default); history of measurements.
+- **Messages** — show a message on a device, a group or a subnet: notification on this Linux machine
+  (notify-send) and desktop notification over SSH (**not tried on real hardware**); third-party
+  devices without netconfig cannot receive one and are shown as such.
 - **Tools** — ping, rootless traceroute, port scan, nmap presets.
 - **Updates itself** — signed, verified updates for the APK and the AppImage; can be turned off.
 
@@ -35,7 +45,8 @@ Make the AppImage executable (`chmod +x`) and run it. Checksums: [SHA256SUMS.txt
 
 The app, the Linux bundle and the test suite work; the device connectors are written
 from vendor documentation and **have not yet been validated on real hardware**. Usage is recorded
-while the app is open. See [docs/TODO.md](docs/TODO.md) and [SECURITY.md](SECURITY.md).
+while the app is open. Going back to an older version loses groups, positions and measurements (the
+message log is kept). See [docs/TODO.md](docs/TODO.md) and [SECURITY.md](SECURITY.md).
 
 ## Build
 

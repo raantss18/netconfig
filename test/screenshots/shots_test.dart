@@ -30,6 +30,20 @@ Future<void> _loadFonts() async {
   final icons = FontLoader('MaterialIcons')
     ..addFont(read('MaterialIcons-Regular.otf'));
   await icons.load();
+  // Roboto has no arrows (↓ ↑ ↔): fall back on a system font when one is
+  // installed, so the captures show what the desktop app shows.
+  for (final path in const [
+    '/usr/share/fonts/TTF/DejaVuSans.ttf',
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+  ]) {
+    final f = File(path);
+    if (f.existsSync()) {
+      final fallback = FontLoader('Fallback')
+        ..addFont(Future.value(ByteData.sublistView(f.readAsBytesSync())));
+      await fallback.load();
+      break;
+    }
+  }
 }
 
 void main() {
@@ -39,6 +53,7 @@ void main() {
     Size size = const Size(1280, 800),
     Brightness brightness = Brightness.light,
     String? tab,
+    Future<void> Function(WidgetTester tester)? then,
   }) async {
     tester.view.physicalSize = size * 2;
     tester.view.devicePixelRatio = 2;
@@ -62,6 +77,7 @@ void main() {
               brightness: brightness,
             ),
             fontFamily: 'Roboto',
+            fontFamilyFallback: const ['Fallback'],
             cardTheme: const CardThemeData(elevation: 0),
           ),
           home: const Shell(),
@@ -71,6 +87,11 @@ void main() {
     await tester.pump();
     if (tab != null) {
       await tester.tap(find.text(tab).first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    if (then != null) {
+      await then(tester);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
     }
@@ -88,6 +109,33 @@ void main() {
       (t) => shoot(t, 'sous-reseaux', tab: 'Sous-réseaux'),
     );
     testWidgets('usage', (t) => shoot(t, 'consommation', tab: 'Consommation'));
+    testWidgets(
+      'groups',
+      (t) =>
+          shoot(t, 'groupes', then: (t) => t.tap(find.byTooltip('Par groupe'))),
+    );
+    testWidgets(
+      'map',
+      (t) => shoot(t, 'carte', then: (t) => t.tap(find.byTooltip('Carte'))),
+    );
+    testWidgets(
+      'speed',
+      (t) => shoot(
+        t,
+        'debit',
+        tab: 'Outils',
+        then: (t) => t.tap(find.text('Débit').first),
+      ),
+    );
+    testWidgets(
+      'message',
+      (t) => shoot(
+        t,
+        'message',
+        tab: 'Sous-réseaux',
+        then: (t) => t.tap(find.byTooltip('Message au sous-réseau').first),
+      ),
+    );
     testWidgets(
       'mobile',
       (t) => shoot(

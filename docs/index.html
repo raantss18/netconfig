@@ -75,6 +75,7 @@
     <a class="brand" href="#"><img src="logo.svg" alt=""> netconfig</a>
     <nav aria-label="Sections">
       <a href="#fonctions">Fonctions</a>
+      <a href="#nouveau">Nouveau</a>
       <a href="#equipements">Équipements</a>
       <a href="#securite">Sécurité</a>
       <a href="https://github.com/raantss18/netconfig">GitHub</a>
@@ -113,6 +114,33 @@
       </div>
     </section>
 
+    <section id="nouveau">
+      <h2>Groupes, carte, débit et messages</h2>
+      <p class="sub">Quatre fonctions de plus, pensées pour fonctionner hors ligne. Ce qui n'a pas encore été essayé est signalé.</p>
+      <div class="two">
+        <div>
+          <h3>Groupes d'appareils</h3>
+          <p>Famille, service, pièce, client… Un appareil peut appartenir à plusieurs groupes, sans que sa configuration ni son adresse IP changent. Filtre par groupe dans l'écran Réseau, vue « Par groupe », sélection de plusieurs appareils.</p>
+          <div class="shot"><img src="img/groupes.png" alt="Vue par groupe : appareils rangés dans les groupes Client invité, Comptabilité et Équipements réseau" width="1280" height="800" loading="lazy"></div>
+        </div>
+        <div>
+          <h3>Carte hors ligne</h3>
+          <p>Les appareils et leurs liaisons sur un fond schématique dessiné hors ligne, avec la distance des liaisons. Les coordonnées se saisissent dans la fiche d'un appareil ; les autres sont placés près de leur parent. Pas de fond de carte détaillé pour l'instant, et une position placée à la main sur le fond schématique reste approximative.</p>
+          <div class="shot"><img src="img/carte.png" alt="Carte schématique : deux antennes reliées par une liaison de 3,2 km" width="1280" height="800" loading="lazy"></div>
+        </div>
+        <div>
+          <h3>Test de débit</h3>
+          <p>Latence vers la passerelle, iperf3 entre deux points du réseau, et page de test locale temporaire à ouvrir dans le navigateur d'un autre appareil (pas encore essayée sur Android). Le test vers Internet n'est lancé qu'à la main, après votre accord dans l'application, qui nomme le serveur contacté. Historique des mesures.</p>
+          <div class="shot"><img src="img/debit.png" alt="Outils, Débit : historique des mesures de latence et de débit" width="1280" height="800" loading="lazy"></div>
+        </div>
+        <div>
+          <h3>Messages</h3>
+          <p>Un message vers un appareil, un groupe ou un sous-réseau : notification sur cette machine sous Linux, et notification de bureau via SSH sur un poste Linux administré (pas encore essayée sur du matériel réel). Un téléphone ou une télévision sans netconfig ne peut pas recevoir de message : c'est indiqué avant l'envoi.</p>
+          <div class="shot"><img src="img/message.png" alt="Dialogue d'envoi d'un message au sous-réseau Bureau, avec la liste des destinataires et leur canal" width="1280" height="800" loading="lazy"></div>
+        </div>
+      </div>
+    </section>
+
     <section id="equipements">
       <h2>Équipements pris en charge</h2>
       <p class="sub">La reconnaissance est automatique ; les actions possibles dépendent de ce que chaque équipement expose.</p>
@@ -135,7 +163,7 @@
       <h2>Pensé pour ne pas devenir une faille</h2>
       <p class="sub">Un outil qui détient les accès de vos routeurs doit être prudent par construction.</p>
       <div class="grid">
-        <div class="card"><h3>Local d'abord</h3><p>Aucun serveur, aucun compte, aucune télémétrie. L'application ne parle qu'à votre réseau.</p></div>
+        <div class="card"><h3>Local d'abord</h3><p>Aucun serveur, aucun compte, aucune télémétrie. En dehors de votre réseau, seulement la recherche de mise à jour (désactivable) et le test de débit vers Internet, lancé à la main après accord.</p></div>
         <div class="card"><h3>Pas d'injection</h3><p>Aucune commande n'est construite à partir de noms saisis ou reçus du réseau ; les entrées sont validées et testées.</p></div>
         <div class="card"><h3>Aperçu avant d'agir</h3><p>Le script ou les règles sont montrés en entier, puis confirmés. Les droits administrateur sont demandés au moment voulu.</p></div>
         <div class="card"><h3>Mises à jour signées</h3><p>L'application annonce les nouvelles versions et les installe à votre demande, après vérification de la signature et de l'empreinte du fichier.</p></div>
@@ -147,9 +175,10 @@
     <section>
       <h2>À venir</h2>
       <ul class="clean">
-        <li>Vue carte géographique : basculer de l'arborescence à une carte des appareils et des liaisons.</li>
-        <li>Test de débit et de connexion entre un appareil et Internet.</li>
-        <li>Message affiché sur un appareil, un groupe ou un sous-réseau.</li>
+        <li>Consommation, limites et quotas par groupe, via la passerelle.</li>
+        <li>Carte : placement par glisser-déposer, fond de carte hors ligne choisi par vous, GPS lu sur les antennes qui l'exposent.</li>
+        <li>Test de débit lancé depuis un routeur.</li>
+        <li>Messages sur Android et entre deux netconfig du réseau ; page d'information poussée par la passerelle.</li>
         <li>Agent sur la passerelle pour mesurer et appliquer les quotas en continu.</li>
       </ul>
       <p><a href="https://github.com/raantss18/netconfig/blob/main/docs/TODO.md">Voir toute la todolist</a></p>

@@ -46,8 +46,17 @@ Légende : `[x]` fait · `[ ]` à faire · **(M)** nécessite du matériel pour 
       client…) sans modifier ni leur configuration ni leur adresse IP ; un appareil peut appartenir à
       plusieurs groupes ; filtre et vue par groupe dans l'arborescence ; consommation, messages et
       (plus tard) limites applicables à un groupe.
-      *Incrément 1 fait (groupes, filtre, vue par groupe, multi-sélection, fiche, carte
-      Consommation) ; restent consommation mesurée par appareil, messages et limites par groupe.*
+  - [x] Incrément 1 : groupes, filtre, vue « Par groupe », multi-sélection, section de la fiche,
+        carte « Groupes » dans Consommation, message à un groupe
+  - [ ] Comptage de consommation par appareil (Omada d'abord : `deviceMac` dans `CounterReading`,
+        `UsageLedger.devices` sous une nouvelle clé `devices`), puis consommation et coût par groupe
+        avec le taux de couverture (« 3 appareils sur 5 mesurés ») **(M)**
+  - [ ] Comptage par appareil sur MikroTik (`/ip accounting` absent de RouterOS 7 ? pistes : simple
+        queue par IP ou Traffic Flow) et sur Linux / OpenWrt (ensemble nftables avec compteurs) **(M)**
+  - [ ] Limites et quotas par groupe via la passerelle (MikroTik : mangle + address-list,
+        packet-mark puis queue tree ; Linux : ensemble nft, marque, classe tc), avec aperçu, IP fixes
+        et règle « la limite la plus stricte s'applique » **(M)**
+  - [ ] Retrouver un membre par son adresse MAC après suppression puis redécouverte de l'appareil
 - [ ] **Vue carte géographique** : un bouton bascule l'écran Réseau entre l'arborescence et une carte
       où chaque appareil (routeurs, antennes, AP, clients) est placé, avec les liaisons tracées.
       Géolocalisation la plus précise possible :
@@ -55,25 +64,51 @@ Légende : `[x]` fait · `[ ]` à faire · **(M)** nécessite du matériel pour 
       exposent (airOS, Starlink) ; estimation par antenne/AP de rattachement et niveau de signal ;
       azimut et distance des liaisons point à point. (La géolocalisation par adresse IP publique ne donne
       que la ville du fournisseur : elle sera indiquée comme approximative.)
+  - [x] Incrément 1a : fond schématique hors ligne, coordonnées saisies dans la fiche, positions
+        estimées près du parent, distance des liaisons, filtres partagés avec l'arborescence
+  - [ ] 1b : glisser-déposer depuis « Non placés », déplacement d'un marqueur avec aperçu en direct
+        et « Annuler », « Placer sur la carte » depuis la fiche
+  - [ ] 2 : fond hors ligne choisi par l'utilisateur (PMTiles raster par un lecteur maison, ou image
+        calée sur 2 points) avec flutter_map ; mémoriser le centre et le zoom
+  - [ ] 3 : fond OpenStreetMap en ligne, désactivé par défaut (demande de modifier la règle 1 et
+        `SECURITY.md`)
+  - [ ] Lecture GPS des antennes airOS (`mca-status`) et MikroTik (`/system/gps`), position Starlink
+        par l'API locale de la parabole ; noms de champs non vérifiés **(M)**
+  - [ ] « Placer ici où je suis » sur Android (paquet de localisation et permission à évaluer) ;
+        ville approximative depuis une base IP hors ligne importée ; déclinaison magnétique
 - [ ] **Test de débit et de connexion** entre un appareil et Internet :
       test depuis l'appareil qui exécute netconfig (latence, gigue, perte, débit ↓/↑) ; test depuis un
       routeur/passerelle via son connecteur (iperf3, bandwidth-test MikroTik, speedtest OpenWrt) ;
       test entre deux points du réseau (iperf3) ; pour un appareil tiers, page de test locale à ouvrir
       dans son navigateur ; historique des mesures par sous-réseau.
-      *Incrément 5a fait (sans aucun appel Internet) : latence de la passerelle, iperf3 entre deux
-      points du LAN, page de test locale (temporaire, à jeton ; non essayée sur Android),
-      historique dans Outils → Débit, fiche appareil et carte de sous-réseau. Incrément 5b fait :
-      test de cette machine vers Internet (speed.cloudflare.com et ping 1.1.1.1 par défaut, serveur
-      réglable), après accord dans l'application ; latence sous charge et alerte bufferbloat.
-      Reste le test depuis un routeur.*
+  - [x] Incrément 5a (sans appel Internet) : latence de la passerelle, iperf3 entre deux points du
+        LAN, page de test locale temporaire à jeton, historique (Outils → Débit, fiche appareil,
+        carte de sous-réseau)
+  - [x] Incrément 5b : test de cette machine vers Internet (speed.cloudflare.com et ping 1.1.1.1
+        par défaut, réglables), après accord dans l'application ; latence sous charge, alerte bufferbloat
+  - [ ] Essai réel de la page de test et du test local sur Android (ping toybox, mise en veille) **(M)**
+  - [ ] Tests depuis un routeur MikroTik (ping REST, `/tool/fetch`, bandwidth-test entre deux
+        MikroTik) et OpenWrt / Linux par SSH (script constant) ; parseurs à écrire sur de vraies
+        sorties **(M)**
+  - [ ] iperf3 lancé depuis un routeur ou entre deux connecteurs **(M)** ; mode « vers Internet »
+        dans la page du navigateur (CORS de Cloudflare non vérifié) ; QR code de l'adresse ; tests
+        planifiés avec seuil d'alerte
 - [ ] **Message affiché sur l'écran d'un appareil, d'un groupe ou d'un sous-réseau** :
       appareils où netconfig est installé (notification locale, Android et Linux) ; portail captif /
       page d'information poussée par la passerelle pour un sous-réseau entier ; notification de bureau
       via SSH pour les postes Linux administrés. (Impossible sur un appareil tiers sans application ni
       portail : ce sera indiqué clairement.)
-      *Incrément 1 fait (cette machine sous Linux par notify-send, notification de bureau via SSH
-      non essayée sur matériel réel, journal dans Outils → Messages) ; restent Android, netconfig
-      pair et portail captif.*
+  - [x] Incrément 1 : cette machine sous Linux (notify-send), notification de bureau via SSH,
+        journal dans Outils → Messages, « Aucun canal » indiqué avec la raison
+  - [ ] Essayer la notification de bureau via SSH sur un vrai poste Linux **(M)**
+  - [ ] 2 : canal chiffré entre deux netconfig appairés sur le LAN (port d'écoute désactivé par
+        défaut, appairage par code avec confirmation de clé, AES-256-GCM, adresses autorisées tirées
+        du CIDR choisi)
+  - [ ] 2 : notification système Android (MethodChannel Kotlin, permission POST_NOTIFICATIONS), puis
+        réception application fermée (service au premier plan) **(M)**
+  - [ ] 3 : page d'information poussée par une passerelle OpenWrt / Linux (table nft dédiée, uhttpd,
+        aperçu complet du script, retrait garanti) ; option MikroTik non essayée **(M)**
+  - [ ] Option `wall` pour les serveurs sans interface graphique, accusés de lecture, expiration et rappel
 
 ## Sécurité (suite)
 
@@ -86,6 +121,9 @@ Légende : `[x]` fait · `[ ]` à faire · **(M)** nécessite du matériel pour 
 ## Diffusion
 
 - [ ] Traductions anglais et malgache de l'interface
+- [x] Captures du site en démo : vue par groupe, carte, Outils → Débit, dialogue de message
+      (`test/screenshots/shots_test.dart`, goldens régénérés avec `SHOTS=true`)
+- [ ] Régénérer les captures (goldens) à chaque changement visible de l'interface
 - [x] AppImage et APK publiés dans les Releases GitHub, liens « dernière version » sur le site
 - [ ] Flatpak, `install.sh`, APK armeabi-v7a pour les anciens téléphones
 - [x] Mise à jour automatique intégrée (`release.json` signé, comme les autres projets)

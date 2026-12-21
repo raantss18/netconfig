@@ -30,6 +30,21 @@ Ataovy azo alefa ny AppImage (`chmod +x`) dia sokafy. Fanamarinana : [SHA256SUMS
   isam-bolana dia zaraina araka ny fampiasana, mitovy, na araka ny anjara voafaritra.
 - **Mpampifandray** — MikroTik RouterOS 7, Linux / OpenWrt (nftables + tc), TP-Link Omada sy
   Ubiquiti airOS (famakiana ihany), ary pejy web ho an'ny hafa.
+- **Vondron'ny fitaovana** — fianakaviana, sampana, efitrano, mpanjifa… : afaka ao anaty vondrona
+  maromaro ny fitaovana iray, tsy miova ny fikirakirana na ny adiresy IP-ny ; sivana sy fijery
+  « Isaky ny vondrona ».
+- **Sarintany** — sarintany tsotra tsy mila Internet mampiseho ny fitaovana sy ny rohy ary ny
+  elanelana ; toerana soratana amin'ny tanana (tsy misy sarintany an-tserasera). Tombatombana ihany
+  ny toerana apetraka amin'ny tanana eo amin'ny sarintany tsotra.
+- **Fitsapana hafainganana** — fahatarana mankany amin'ny passerelle, iperf3 eo anelanelan'ny teboka
+  roa ao amin'ny tambajotra, pejy fitsapana vonjimaika ho an'ny navigateur-n'ny fitaovana hafa
+  (**mbola tsy voatsapa tamin'ny Android**) ary, rehefa nanaiky ianao tao amin'ny application,
+  fitsapana avy amin'ity milina ity mankany Internet (speed.cloudflare.com raha tsy ovaina) ;
+  tantaran'ny fandrefesana.
+- **Hafatra** — hafatra aseho eo amin'ny fitaovana iray, vondrona iray na zana-tambajotra iray :
+  fampandrenesana eto amin'ity milina Linux ity (notify-send) sy fampandrenesana amin'ny birao
+  amin'ny alalan'ny SSH (**mbola tsy voatsapa tamin'ny tena fitaovana**) ; ny fitaovana hafa tsy
+  misy netconfig dia tsy afaka mandray hafatra, ary voalaza izany.
 - **Fitaovana** — ping, traceroute tsy mila root, ports, nmap.
 - **Fanavaozana ho azy** — voasonia sy voamarina ny dika vaovao ho an'ny APK sy AppImage ; azo vonoina.
 
@@ -37,7 +52,8 @@ Ataovy azo alefa ny AppImage (`chmod +x`) dia sokafy. Fanamarinana : [SHA256SUMS
 
 Mandeha ny application, ny fonosana Linux ary ny fitsapana ; ireo mpampifandray kosa dia
 **mbola tsy voatsapa tamin'ny tena fitaovana**. Voarakitra ny fandaniana raha mbola misokatra ny
-application. Jereo ny [docs/TODO.md](docs/TODO.md) sy [SECURITY.md](SECURITY.md).
+application. Raha miverina amin'ny dika taloha ianao dia very ny vondrona, ny toerana ary ny
+fandrefesana (tsy voakitika kosa ny tantaran'ny hafatra). Jereo ny [docs/TODO.md](docs/TODO.md) sy [SECURITY.md](SECURITY.md).
 
 ## Fanamboarana
 
